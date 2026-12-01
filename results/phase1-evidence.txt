@@ -1,0 +1,14 @@
+从原始归档提取的证据行（不是完整日志）
+[2026-12-01 11:16:46,028][mibot.models.runner.base_runner][INFO] - Loaded pretrained model from /data/hep/panhe/models/m5-stepflag/epoch3-step4026.ckpt/checkpoint/mp_rank_00_model_states.pt: <All keys matched successfully>
+[2026-12-01 11:16:46,179][mibot.models.runner.base_runner][INFO] - Loaded pretrained model from /data/hep/panhe/models/m5-stepflag/epoch3-step4026.ckpt/checkpoint/mp_rank_00_model_states.pt: <All keys matched successfully>
+[2026-12-01 11:16:46,440][mibot.models.runner.base_runner][INFO] - Loaded pretrained model from /data/hep/panhe/models/m5-stepflag/epoch3-step4026.ckpt/checkpoint/mp_rank_00_model_states.pt: <All keys matched successfully>
+[2026-12-01 11:16:46,846][mibot.models.runner.base_runner][INFO] - Parameter statistics: {'total': 5526361600, 'trainable': 24182784, 'vlm_lora': 11796480, 'ae_lora': 12386304}
+[2026-12-01 11:16:47,034][mibot.models.runner.base_runner][INFO] - Parameter statistics: {'total': 5526361600, 'trainable': 24182784, 'vlm_lora': 11796480, 'ae_lora': 12386304}
+[2026-12-01 11:16:47,343][mibot.models.runner.base_runner][INFO] - Parameter statistics: {'total': 5526361600, 'trainable': 24182784, 'vlm_lora': 11796480, 'ae_lora': 12386304}
+[2026-12-01 11:16:47,349][mibot.models.runner.base_runner][INFO] - Parameter statistics: {'total': 5526361600, 'trainable': 24182784, 'vlm_lora': 11796480, 'ae_lora': 12386304}
+[2026-12-01 11:16:43,374][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 120843
+[2026-12-01 11:16:43,388][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 120843
+[2026-12-01 11:16:43,406][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 120843
+[2026-12-01 11:16:43,493][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 120843
+[2026-12-01 11:16:41,710][mibot.data.datasets.json_dataset][INFO] - train set has 653 files.
+Training: 100%|██████████| 1900/1900 [00:54<00:00,  0.20it/s, v_num=0, train/loss=1.760]`Trainer.fit` stopped: `max_steps=1900` reached.

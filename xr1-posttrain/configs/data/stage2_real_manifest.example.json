@@ -1,0 +1,40 @@
+{
+  "datasets": [
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/pick_blue_cube_place_black_plate",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    },
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/pick_blue_cube_place_black_plate_2",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    },
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/pick_red_cube_place_black_plate",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    },
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/pick_red_cube_place_black_plate_2",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    },
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/pick_up_thermometer",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    },
+    {
+      "enabled": false,
+      "arm": "REPLACE WITH left OR right",
+      "path": "/data_open/wzh_dataset/real_lerobot/place_down_thermometer",
+      "instruction": "REPLACE WITH THE EXACT NATURAL-LANGUAGE TASK OBSERVED IN THESE EPISODES"
+    }
+  ]
+}

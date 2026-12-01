@@ -1,0 +1,31 @@
+--- tools/train.py.bak
++++ tools/train.py
+@@ -247,14 +247,21 @@
+         )
+     cfg.trainer["callbacks"] = callbacks
+ 
+-    logger: List[Any] = [
+-        WandbLogger(
+-            **({"save_dir": os.environ["XR1_WANDB_SAVE_DIR"]} if os.environ.get("XR1_WANDB_SAVE_DIR") else {}),
+-            project=cfg.trainer.pop("project"),
+-            name=cfg.trainer.pop("exp_name"),
+-            config=cfg,
+-        )
+-    ]
++    project_name = cfg.trainer.pop("project")
++    exp_name = cfg.trainer.pop("exp_name")
++    try:
++        import wandb  # noqa: F401
++        logger: List[Any] = [
++            WandbLogger(
++                **({"save_dir": os.environ["XR1_WANDB_SAVE_DIR"]} if os.environ.get("XR1_WANDB_SAVE_DIR") else {}),
++                project=project_name,
++                name=exp_name,
++                config=cfg,
++            )
++        ]
++    except ImportError:
++        from lightning.pytorch.loggers import CSVLogger
++        logger = [CSVLogger(save_dir=cfg.trainer.default_root_dir, name=exp_name)]
+ 
+     logging.getLogger("lightning.pytorch").setLevel(logging.INFO)

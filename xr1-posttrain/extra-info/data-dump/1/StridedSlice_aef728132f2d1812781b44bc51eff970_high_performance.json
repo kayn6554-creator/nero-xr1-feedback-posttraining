@@ -1,0 +1,124 @@
+{
+    "binFileName": "StridedSlice_aef728132f2d1812781b44bc51eff970_high_performance",
+    "binFileSuffix": ".o",
+    "blockDim": -1,
+    "compileInfo": {
+        "dfx_size": 8,
+        "vars": {
+            "block_dim": 48,
+            "ub_size": 196226
+        }
+    },
+    "coreType": "VectorCore",
+    "deterministic": "ignore",
+    "intercoreSync": 0,
+    "kernelName": "StridedSlice_aef728132f2d1812781b44bc51eff970_high_performance__kernel0",
+    "magic": "RT_DEV_BINARY_MAGIC_ELF_AIVEC",
+    "memoryStamping": [
+        -1
+    ],
+    "opParaSize": 360,
+    "parameters": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+    ],
+    "sha256": "f0d2f59e1b7cfad10e06d48b52e2cf647a251476402a2a603676ac132f2a197d",
+    "supportInfo": {
+        "int64Mode": false,
+        "simplifiedKeyMode": 0,
+        "simplifiedKey": [
+            "StridedSlice/d=0,p=0/3,2/9,2/9,2/9,2/3,2",
+            "StridedSlice/d=1,p=0/3,2/9,2/9,2/9,2/3,2"
+        ],
+        "staticKey": "c35618f2bef75803a0221875e62cc30b518063197fb488cef0d0fce6000c9bf8",
+        "inputs": [
+            {
+                "name": "x",
+                "index": 0,
+                "dtype": "float32",
+                "format": "ND",
+                "paramType": "required",
+                "shape": [
+                    -2
+                ],
+                "dtype_match_mode": "DtypeByte"
+            },
+            {
+                "name": "begin",
+                "index": 1,
+                "dtype": "int64",
+                "format": "ND",
+                "paramType": "required",
+                "shape": [
+                    -2
+                ]
+            },
+            {
+                "name": "end",
+                "index": 2,
+                "dtype": "int64",
+                "format": "ND",
+                "paramType": "required",
+                "shape": [
+                    -2
+                ]
+            },
+            {
+                "name": "strides",
+                "index": 3,
+                "dtype": "int64",
+                "format": "ND",
+                "paramType": "required",
+                "shape": [
+                    -2
+                ]
+            }
+        ],
+        "outputs": [
+            {
+                "name": "y",
+                "index": 0,
+                "dtype": "float32",
+                "format": "ND",
+                "paramType": "required",
+                "shape": [
+                    -2
+                ],
+                "dtype_match_mode": "DtypeByte"
+            }
+        ],
+        "attrs": [
+            {
+                "name": "begin_mask",
+                "dtype": "int",
+                "value": null
+            },
+            {
+                "name": "end_mask",
+                "dtype": "int",
+                "value": null
+            },
+            {
+                "name": "ellipsis_mask",
+                "dtype": "int",
+                "value": null
+            },
+            {
+                "name": "new_axis_mask",
+                "dtype": "int",
+                "value": null
+            },
+            {
+                "name": "shrink_axis_mask",
+                "dtype": "int",
+                "value": null
+            }
+        ],
+        "opMode": "dynamic",
+        "deterministic": "ignore"
+    }
+}

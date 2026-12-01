@@ -1,0 +1,59 @@
+--- mibot/data/datasets/json_dataset.py.bak
++++ mibot/data/datasets/json_dataset.py
+@@ -167,6 +167,8 @@
+         traj = self._read_json(sample["file"])
+         frame = sample["frame_index"]
+         steps = min(self.action_length, int(traj["num_frames"]) - frame)
++        if "effective_steps" in traj:
++            steps = min(steps, int(traj["effective_steps"]))
+         if steps <= 0:
+             raise IndexError(f"invalid sample at index={index}: frame_index={frame}")
+ 
+@@ -308,6 +310,11 @@
+             "vlm_action_target": torch.from_numpy(action[:steps]),
+             "vlm_action_mask": torch.from_numpy(action_mask[:steps]),
+             "vlm_action_actual_length": steps,
++            "sample_weight": torch.tensor(
++                float((traj.get("sample_weights")[frame]) if traj.get("sample_weights") is not None else traj.get("sample_weight", 1.0)),
++                dtype=torch.float32,
++            ),
++            "is_negative": torch.tensor(bool(traj.get("is_negative", False)), dtype=torch.bool),
+         }
+ 
+     @staticmethod
+@@ -334,14 +341,19 @@
+         source_samples = []
+         logger.info(f"train set has {len(self.files)} files.")
+         for path in tqdm(self.files):
+-            count = int(self._read_json(path)["num_frames"])
++            traj_meta = self._read_json(path)
++            count = int(traj_meta["num_frames"])
+             if count <= 0:
+                 logger.warning(f"File {path} has no frames, skipping.")
+                 continue
+-            keep = self._dwell_keep_mask(path, count) if self.dwell_keep else None
+-            source_samples.extend(
+-                {"file": path, "frame_index": i} for i in range(count) if keep is None or keep[i]
+-            )
++            valid = traj_meta.get("valid_frames")
++            rep = int(traj_meta.get("sample_repeat", 1))
++            if valid is not None:
++                items = [{"file": path, "frame_index": int(i)} for i in valid] * rep
++            else:
++                keep = self._dwell_keep_mask(path, count) if self.dwell_keep else None
++                items = [{"file": path, "frame_index": i} for i in range(count) if keep is None or keep[i]] * rep
++            source_samples.extend(items)
+ 
+         if not source_samples:
+             raise ValueError("training data has no frames")
+@@ -430,6 +442,10 @@
+             if infos is None:
+                 raise ValueError(f"{key} is missing in trajectory {traj.get('time', '<unknown>')}")
+             for info in infos:
++                if str(info["path"]).lower().endswith((".jpg", ".jpeg", ".png")):
++                    arr = np.asarray(Image.open(info["path"]).convert("RGB"))[None]
++                    images.extend(Image.fromarray(x) for x in JsonDataset._crop_bbox(arr, info.get("crop_bbox")))
++                    continue
+                 video = VideoReader(info["path"], num_threads=2)
+                 video.seek(0)
+                 images.extend(

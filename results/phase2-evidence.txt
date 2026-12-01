@@ -1,0 +1,10 @@
+从原始归档提取的证据行（不是完整日志）
+[2026-12-01 14:23:54,621][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 125783
+ 59%|█████▉    | 415/705 [00:01<00:01, 240.77it/s][2026-12-01 14:23:54,659][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 125783
+[2026-12-01 14:23:54,743][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 125783
+[2026-12-01 14:23:54,787][mibot.data.datasets.json_dataset][INFO] - Finite epoch train samples: 125783
+[2026-12-01 14:23:52,972][mibot.data.datasets.json_dataset][INFO] - train set has 705 files.
+FileNotFoundError: pretrained checkpoint does not exist: /data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError: 
+Root Cause (first observed failure):

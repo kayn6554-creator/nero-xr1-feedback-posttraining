@@ -1,0 +1,236 @@
+--- mibot/models/VLA/xr1.py.bak
++++ mibot/models/VLA/xr1.py
+@@ -196,6 +196,22 @@
+             )
+         return hidden_states
+ 
++
++
++def _patch_qwen_vision_conv3d(model):
++    patched = 0
++    for m in model.modules():
++        conv = getattr(m, "proj", None)
++        if type(m).__name__.endswith("VisionPatchEmbed") and isinstance(conv, nn.Conv3d):
++            if tuple(conv.kernel_size) == tuple(conv.stride) and not any(conv.padding) and conv.groups == 1:
++                k = conv.in_channels * math.prod(conv.kernel_size)
++                def fwd(hidden_states, _c=conv, _k=k):
++                    w = _c.weight.view(_c.out_channels, _k)
++                    x = hidden_states.reshape(-1, _k).to(w.dtype)
++                    return F.linear(x, w, _c.bias).view(-1, _c.out_channels)
++                m.forward = fwd
++                patched += 1
++    return patched
+ 
+ @MIMODEL.register_module()
+ class xr1(nn.Module):
+@@ -230,6 +246,9 @@
+         stage2=False,
+         ae_lora=None,
+         stage2_full_trainable_modules=None,
++        kto_weight=0.0,
++        kto_beta=2.0,
++        posttrain_from_full_ckpt=False,
+     ):
+         super().__init__()
+         self.state_shape = (1, 60)
+@@ -254,6 +273,9 @@
+         self.stage2 = bool(stage2)
+         self.ae_lora = dict(ae_lora or {})
+         self.stage2_full_trainable_modules = list(stage2_full_trainable_modules or [])
++        self.kto_weight = float(kto_weight)
++        self.kto_beta = float(kto_beta)
++        self.posttrain_from_full_ckpt = bool(posttrain_from_full_ckpt)
+         self._vlm_lora_injected = False
+         self._ae_lora_injected = False
+         if self.stage2 and self.reset_action_boundaries_after_load:
+@@ -393,7 +415,8 @@
+             if not self.ae_lora.get("enabled", False):
+                 raise ValueError("Stage 2 requires ae_lora.enabled=true")
+             self.requires_grad_(False)
+-            load_before = True
++            if not self.posttrain_from_full_ckpt:
++                load_before = True
+         if load_before:
+             self._inject_vlm_lora()
+ 
+@@ -418,6 +441,8 @@
+             for name in self.stage2_full_trainable_modules:
+                 getattr(self, name).requires_grad_(True)
+             self._validate_stage2_trainable_parameters()
++        if torch.cuda.is_available():
++            _patch_qwen_vision_conv3d(self.vlm)
+ 
+     def _validate_stage2_trainable_parameters(self):
+         unexpected = []
+@@ -560,6 +585,12 @@
+         action = batch.pop("action")
+         action_mask = batch.pop("action_mask")
+         state = batch.pop("state")
++        sample_weight = batch.pop("sample_weight", None)
++        is_negative = batch.pop("is_negative", None)
++        if sample_weight is None:
++            sample_weight = torch.ones(action.shape[0], device=action.device, dtype=torch.float32)
++        if is_negative is None:
++            is_negative = torch.zeros(action.shape[0], device=action.device, dtype=torch.bool)
+         if self.training:
+             prefix_length = self._sample_training_prefix_length()
+         else:
+@@ -571,6 +602,13 @@
+             choice_target = batch.pop("vlm_action_target")
+             choice_mask = batch.pop("vlm_action_mask")
+             state_embeds = self.state_projector_choice(state.flatten(0, 1))
++            use_kto_ref = return_loss and self.kto_weight > 0 and bool(is_negative.any())
++            if use_kto_ref:
++                vlm_ctx = self.vlm.disable_adapter() if hasattr(self.vlm, "disable_adapter") else nullcontext()
++                with torch.no_grad(), vlm_ctx:
++                    ref_vlm_outputs = self.vlm(
++                        **batch, state_embeds=state_embeds, use_cache=True, skip_logits=True
++                    )
+             vlm_outputs = self.vlm(
+                 **batch, state_embeds=state_embeds, use_cache=True, skip_logits=True
+             )
+@@ -591,6 +629,13 @@
+             vlm_outputs.attention_mask,
+             segments,
+         )
++        if self.training and return_loss and self.kto_weight > 0 and bool(is_negative.any()):
++            ref_pkv, _, _ = self._unpad(
++                list(ref_vlm_outputs.past_key_values),
++                ref_vlm_outputs.position_ids,
++                ref_vlm_outputs.attention_mask,
++                segments,
++            )
+         batch_size, action_length, _ = action.shape
+         state_length = state.shape[1]
+         query_length = 1 + state_length + action_length
+@@ -648,21 +693,62 @@
+         if not return_loss:
+             return pred
+ 
+-        loss_mse, loss_freq = self.compute_flow_loss(pred, target, action_mask, weight)
++        sample_weight_rep = self._repeat(sample_weight)
++        is_neg_rep = self._repeat(is_negative)
++        pos_rep = ~is_neg_rep
++        pos_orig = ~is_negative
++        loss_mse, loss_freq = self.compute_flow_loss(
++            pred, target, action_mask, weight, sample_weight=sample_weight_rep, active_mask=pos_rep
++        )
+         loss_choice, loss_score = self.compute_choice_loss(
+-            action_choice, score_choice, choice_target, choice_mask, actual_lengths
+-        )
+-        loss = 0.5 * loss_mse + self.freq_coefficient * loss_freq + 0.5 * loss_choice + 0.5 * loss_score
++            action_choice, score_choice, choice_target, choice_mask, actual_lengths,
++            sample_weight=sample_weight, active_mask=pos_orig,
++        )
++        if not bool(pos_orig.any()):
++            loss_choice = loss_choice + 0.0 * (action_choice.sum() + score_choice.sum())
++        if self.kto_weight > 0 and bool(is_neg_rep.any()):
++            ref_kwargs = dict(kwargs, past_key_values=ref_pkv)
++            dit_ctx = self.dit.disable_adapter() if hasattr(self.dit, "disable_adapter") else nullcontext()
++            with torch.no_grad(), dit_ctx:
++                ref_pred = self.dit_forward(
++                    torch.cat([prefix, noisy_action[:, prefix_length:]], dim=1), timestep, **ref_kwargs
++                )[:, prefix_length:]
++            m_neg = action_mask[is_neg_rep].float()
++            denom = m_neg.sum(dim=(1, 2)).clamp_min(1.0)
++            mse_theta = ((pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
++            mse_ref = ((ref_pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
++            w_neg = sample_weight_rep[is_neg_rep].float()
++            loss_kto = (torch.sigmoid(-self.kto_beta * (mse_theta - mse_ref)) * w_neg).sum() / w_neg.sum().clamp_min(1e-6)
++        else:
++            loss_kto = pred.sum() * 0.0
++        loss = (
++            0.5 * loss_mse
++            + self.freq_coefficient * loss_freq
++            + 0.5 * loss_choice
++            + 0.5 * loss_score
++            + self.kto_weight * loss_kto
++        )
+         return {
+             "loss": loss,
+             "loss_mse": loss_mse,
+             "loss_freq": loss_freq,
+             "loss_l1": loss_choice,
+             "loss_score": loss_score,
++            "loss_kto": loss_kto,
+         }
+ 
+-    def compute_flow_loss(self, pred, target, action_mask, weight):
++    def compute_flow_loss(self, pred, target, action_mask, weight, sample_weight=None, active_mask=None):
+         pred, target, weight = pred.float(), target.float(), weight.float()
++        if active_mask is not None:
++            if not torch.any(active_mask):
++                zero = (pred.sum() + target.sum()) * 0.0
++                return zero, zero
++            pred = pred[active_mask]
++            target = target[active_mask]
++            action_mask = action_mask[active_mask]
++            weight = weight[active_mask]
++            if sample_weight is not None:
++                sample_weight = sample_weight[active_mask]
+         if not torch.any(action_mask):
+             zero = (pred.sum() + target.sum()) * 0.0
+             return zero, zero
+@@ -671,7 +757,14 @@
+             weight = weight.clone()
+             weight[action_mask] /= weight[action_mask].mean()
+             weight.clamp_(0.5, 5.0)
+-        loss_mse = (F.mse_loss(pred, target, reduction="none") * weight)[action_mask].mean()
++        if sample_weight is None:
++            loss_mse = (F.mse_loss(pred, target, reduction="none") * weight)[action_mask].mean()
++        else:
++            sw = sample_weight.float()
++            elem = (F.mse_loss(pred, target, reduction="none") * weight) * action_mask.float()
++            per_s = elem.sum(dim=(1, 2)) / action_mask.float().sum(dim=(1, 2)).clamp_min(1.0)
++            vs = action_mask.any(dim=(1, 2))
++            loss_mse = (per_s[vs] * sw[vs]).sum() / sw[vs].sum().clamp_min(1e-6)
+         if pred.device.type == "npu":
+             # CANN 8.0 on Ascend 910A lowers rfft through an FP32 matmul that
+             # is unsupported in keep-type mode.  A real-valued DFT over the
+@@ -706,17 +799,27 @@
+         else:
+             freq_weight = weight.mean(dim=(1, 2))
+         freq_weight = freq_weight.view(-1, 1, 1)
+-        loss_freq = (freq * freq_weight)[valid_batch][freq_mask].mean()
++        if sample_weight is None:
++            loss_freq = (freq * freq_weight)[valid_batch][freq_mask].mean()
++        else:
++            sw_vb = sample_weight.float()[valid_batch]
++            ef = (freq * freq_weight)[valid_batch] * freq_mask.float()
++            pf = ef.sum(dim=(1, 2)) / freq_mask.float().sum(dim=(1, 2)).clamp_min(1.0)
++            vf = freq_mask.any(dim=(1, 2))
++            loss_freq = (pf[vf] * sw_vb[vf]).sum() / sw_vb[vf].sum().clamp_min(1e-6) if torch.any(vf) else freq.sum() * 0.0
+         return loss_mse, loss_freq
+ 
+-    def compute_choice_loss(self, action_pred, score_pred, target, mask, actual_lengths):
++    def compute_choice_loss(self, action_pred, score_pred, target, mask, actual_lengths, sample_weight=None, active_mask=None):
+         lengths = [int(length) for length in actual_lengths.detach().cpu().tolist()]
+         if sum(lengths) != action_pred.shape[0] or len(lengths) != score_pred.shape[0]:
+             raise ValueError("Choice token counts do not match targets")
+-        action_losses, score_losses = [], []
++        action_losses, score_losses, weights = [], [], []
+         start = 0
+         for sample_index, length in enumerate(lengths):
+             end = start + length
++            if active_mask is not None and not bool(active_mask[sample_index]):
++                start = end
++                continue
+             predictions = action_pred[start:end].reshape(length, self.n_choices, -1).transpose(0, 1)
+             sample_target = target[start:end].unsqueeze(0).repeat(self.n_choices, 1, 1)
+             sample_mask = mask[start:end].bool().unsqueeze(0).repeat(self.n_choices, 1, 1)
+@@ -725,7 +828,13 @@
+             absolute_error = F.l1_loss(predictions, sample_target, reduction="none")
+             choice_error = absolute_error[sample_mask].reshape(self.n_choices, -1).mean(dim=-1)
+             choice_index = choice_error.argmin()
+-            action_losses.append(choice_error[choice_index])
+-            score_losses.append(((score_pred[sample_index] - choice_error.detach()) ** 2).mean())
++            w_i = float(sample_weight[sample_index].item()) if sample_weight is not None else 1.0
++            action_losses.append(choice_error[choice_index] * w_i)
++            score_losses.append(((score_pred[sample_index] - choice_error.detach()) ** 2).mean() * w_i)
++            weights.append(w_i)
+             start = end
+-        return torch.stack(action_losses).mean(), torch.stack(score_losses).mean()+        if not action_losses:
++            zero = action_pred.sum() * 0.0 + score_pred.sum() * 0.0
++            return zero, zero
++        denom = max(sum(weights), 1e-6)
++        return torch.stack(action_losses).sum() / denom, torch.stack(score_losses).sum() / denom

@@ -1,0 +1,12 @@
+Model root: /data/hep/panhe/models/m5-stepflag
+total 284K
+drwxr-xr-x  3 hep hep 4.0K 11月 16 13:59 .
+drwxrwxr-x 12 hep hep 4.0K 11月 13 09:21 ..
+-rw-r--r--  1 hep hep 104K 11月 16 13:59 config.py
+-rw-r--r--  1 hep hep 104K 11月 13 11:09 config.py.before_qwen_path_20261116_135944
+-rw-r--r--  1 hep hep  61K 11月 13 11:09 config.yaml
+drwxr-xr-x  3 hep hep 4.0K 11月 13 09:21 epoch3-step4026.ckpt
+/data/hep/panhe/models/m5-stepflag/config.py | 106415 bytes
+/data/hep/panhe/models/m5-stepflag/config.py.before_qwen_path_20261116_135944 | 106420 bytes
+/data/hep/panhe/models/m5-stepflag/config.yaml | 62418 bytes
+/data/hep/panhe/models/m5-stepflag/epoch3-step4026.ckpt/checkpoint/mp_rank_00_model_states.pt | 11004891197 bytes

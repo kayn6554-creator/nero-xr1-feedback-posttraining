@@ -1,0 +1,8 @@
+未纳入公开候选包：102/private_review 全部、完整运行日志、原始轨迹/视频/模型权重、以下非本任务的旧文档和历史 manifest。
+docs/XR1_PIPER_DUAL60_STAGE2.md
+docs/XR1_910C_BF16_FULL_TRAINING_STRIDED_SLICE_FIX.md
+docs/XR1_PIPER_RTX4090_STAGE2.md
+docs/STARVLA_910C_ENVIRONMENT_HANDOFF.md
+configs/data/stage2_dual60_v21_manifest.json
+configs/data/stage2_real_v21_manifest.json
+注意：仍包含内部绝对路径、模型配置与源码，发布之前应审查授权并建议先用私有仓库。

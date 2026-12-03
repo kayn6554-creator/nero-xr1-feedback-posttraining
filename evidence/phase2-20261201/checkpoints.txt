@@ -1,0 +1,6 @@
+l /data/hep/panhe/output/project_xr1-4090-posttrain/m5-posttrain-phase2-kto/last.ckpt -> epoch0-step1000.ckpt
+f /data/hep/panhe/output/project_xr1-4090-posttrain/m5-posttrain-phase2-kto/epoch0-step500.ckpt
+f /data/hep/panhe/output/project_xr1-4090-posttrain/m5-posttrain-phase2-kto/epoch0-step1000.ckpt
+last.ckpt realpath: /data/hep/panhe/output/project_xr1-4090-posttrain/m5-posttrain-phase2-kto/epoch0-step1000.ckpt
+directory size: 21G
+Note: checkpoint binaries and hashes are not included.

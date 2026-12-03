@@ -5,7 +5,7 @@ XR1_ROOT="${XR1_ROOT:-/data/hep/panhe/xr1_posttrain}"
 PHASE1_CKPT="${PHASE1_CKPT:-/data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt}"
 BASE_DATA="${BASE_DATA:-/data/hep/panhe/datasets/xr1_posttrain_202611}"
 TELEOP_DATA="${TELEOP_DATA:-/data/hep/panhe/datasets/xr1_posttrain_phase21_teleop_fail}"
-OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output/project_xr1-4090-posttrain-phase21}"
+OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output}"
 GPU_IDS="${CUDA_VISIBLE_DEVICES:-0,3,4,5}"
 
 fail() { echo "BLOCKED: $*" >&2; exit 2; }

@@ -161,7 +161,7 @@ def image_metadata(root: Path, info: dict, ep: dict, dataset_name: str, target_r
     return images, sources
 
 
-def build_instruction(task_text: str):
+def build_instruction(task_texts: list[str]):
     return {
         "general": [{
             "images": ["images.front", "images.wrist"],
@@ -169,7 +169,7 @@ def build_instruction(task_text: str):
                 {"from": "human", "value": "<image>\n<image>\n" + task_text},
                 {"from": "gpt", "value": ""},
             ],
-        }]
+        } for task_text in task_texts]
     }
 
 
@@ -253,13 +253,15 @@ def convert_dataset(
             images_meta, video_sources = image_metadata(
                 dataset_root, info, ep, dataset_name, target_root
             )
-            task_text = str(report.get("task") or "").strip()
-            if not task_text:
-                tasks = ep.get("tasks") or []
-                if isinstance(tasks, str):
-                    tasks = [tasks]
-                task_text = str(tasks[0]).strip() if tasks else ""
-            if not task_text:
+            tasks = ep.get("tasks") or []
+            if isinstance(tasks, str):
+                tasks = [tasks]
+            task_texts = [str(task).strip() for task in tasks if str(task).strip()]
+            if not task_texts:
+                fallback_task = str(report.get("task") or "").strip()
+                if fallback_task:
+                    task_texts = [fallback_task]
+            if not task_texts:
                 raise ValueError("episode has no task instruction")
 
             episode_records = []
@@ -295,7 +297,7 @@ def convert_dataset(
                     "sample_weight": 1.0 if is_negative else float(safe_prefix_weight),
                     "sample_repeat": 1,
                     "is_negative": bool(is_negative),
-                    "instruction": build_instruction(task_text),
+                    "instruction": build_instruction(task_texts),
                     "images": images,
                     "proprios": {
                         "arm_joint": state[start:end, :7].tolist(),

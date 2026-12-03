@@ -211,7 +211,7 @@ class BaseRunner(LightningModule):
                 f"train/{loss_name}",
                 loss_value.detach(),
                 prog_bar=loss_name == "loss",
-                sync_dist=loss_name != "kto_weight_denominator",
+                sync_dist=loss_name not in {"kto_weight_denominator", "stepflag_weight_denominator"},
             )
         self.log("lr", self.optimizers().param_groups[0]["lr"])
         return loss_dict

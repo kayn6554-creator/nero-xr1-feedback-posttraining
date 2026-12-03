@@ -255,6 +255,25 @@ class Phase21DataModule(BaseDataModule):
             ),
             seed=int(self.params.get("sampler_seed", 42)),
         )
+        expected_world_size = int(
+            self.params.train_datasets.get("expected_world_size", 4)
+        )
+        if sampler.num_replicas != expected_world_size:
+            raise RuntimeError(
+                f"Phase 2.1 expects world_size={expected_world_size}, "
+                f"but sampler detected {sampler.num_replicas}. "
+                "The 1/16 negative ratio and rank rotation were designed for four GPUs."
+            )
+        expected_accumulation = int(
+            self.params.train_datasets.get("expected_accumulate_grad_batches", 4)
+        )
+        trainer = getattr(self, "trainer", None)
+        actual_accumulation = getattr(trainer, "accumulate_grad_batches", None)
+        if actual_accumulation is not None and actual_accumulation != expected_accumulation:
+            raise RuntimeError(
+                f"Phase 2.1 expects accumulate_grad_batches={expected_accumulation}, "
+                f"but Trainer uses {actual_accumulation}"
+            )
         workers = int(os.environ.get("XR1_NUM_WORKERS", 8))
         rank = dist.get_rank() if dist.is_available() and dist.is_initialized() else 0
         if rank == 0:

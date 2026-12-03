@@ -8,10 +8,11 @@ KTO_WEIGHT="${KTO_WEIGHT:-0.10}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output}"
 EXP_NAME="${EXP_NAME:-m5-posttrain-phase21-kto-w010}"
 MASTER_PORT="${MASTER_PORT:-29630}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 cd "$XR1_ROOT"
 [[ -x "$PYTHON" ]] || { echo "Missing Python: $PYTHON" >&2; exit 2; }
-XR1_ROOT="$XR1_ROOT" OUTPUT_ROOT="$OUTPUT_ROOT" CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
+XR1_ROOT="$XR1_ROOT" OUTPUT_ROOT="$OUTPUT_ROOT" CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$SCRIPT_DIR/phase21_preflight.sh"
 
 RUN_DIR="$OUTPUT_ROOT/project_xr1-4090-posttrain-phase21/$EXP_NAME"
 [[ ! -e "$RUN_DIR" ]] || { echo "Refusing to reuse existing run directory: $RUN_DIR" >&2; exit 2; }

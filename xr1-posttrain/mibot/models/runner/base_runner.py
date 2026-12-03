@@ -203,6 +203,15 @@ class BaseRunner(LightningModule):
                 raise FloatingPointError(
                     f"non-finite training value at {loss_name}: {loss_value.detach()}"
                 )
-            self.log(f"train/{loss_name}", loss_value.detach(), prog_bar=loss_name == "loss")
+            # Phase 2.1 losses are world-size-scaled local numerators.
+            # Lightning/DDP must average these values across ranks for the
+            # displayed metric to equal the global weighted mean. The
+            # denominator is already all-reduced and identical on every rank.
+            self.log(
+                f"train/{loss_name}",
+                loss_value.detach(),
+                prog_bar=loss_name == "loss",
+                sync_dist=loss_name != "kto_weight_denominator",
+            )
         self.log("lr", self.optimizers().param_groups[0]["lr"])
         return loss_dict

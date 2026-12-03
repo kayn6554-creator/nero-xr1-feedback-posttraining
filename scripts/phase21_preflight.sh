@@ -49,4 +49,3 @@ echo "Negative JSON trajectories: $neg_count"
 echo "GPU selection: $GPU_IDS"
 echo "Phase 1 checkpoint: $PHASE1_CKPT"
 echo "Preflight passed. This script did not start training."
-PY

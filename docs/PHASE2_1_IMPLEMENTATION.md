@@ -10,6 +10,7 @@ Phase 2.1 是从 Phase 1 重新开始的修正版后训练，不从旧 Phase 2 c
 - 每卡 batch 4，global microbatch 16，gradient accumulation 4，名义 optimizer batch 64
 - training_repeat=4
 - max_steps=1000，保存间隔500
+- normalization mean/std/q01/q99 沿用 Phase 1/旧 Phase 2 的 NERO 统计，不在本轮悄悄重算；先核对新增 teleop 数据是否落在已有归一化范围内，若出现明显越界再单独设计统计更新实验。
 - Phase 2.1 KTO 默认权重0.1，beta2.0；先做0.05/0.10/0.20的100步 smoke sweep
 - 不覆盖原 Phase 2 checkpoint、Phase 1 merged checkpoint 或原始数据
 

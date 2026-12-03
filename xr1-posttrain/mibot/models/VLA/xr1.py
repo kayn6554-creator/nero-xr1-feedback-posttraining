@@ -280,14 +280,18 @@ class xr1(nn.Module):
         self.stage2_full_trainable_modules = list(stage2_full_trainable_modules or [])
         self.kto_weight = float(kto_weight)
         self.kto_beta = float(kto_beta)
-        self.kto_excluded_dims = sorted({int(dim) for dim in (kto_excluded_dims or [])})
-        if any(dim < 0 for dim in self.kto_excluded_dims):
-            raise ValueError("kto_excluded_dims must contain non-negative action dimensions")
-        self.kto_strict_reference = bool(kto_strict_reference)
         self.stepflag_dim = int(stepflag_dim)
         self.stepflag_weight = float(stepflag_weight)
         if self.stepflag_dim < 0 or self.stepflag_weight < 0:
             raise ValueError("stepflag_dim and stepflag_weight must be non-negative")
+        self.kto_excluded_dims = sorted(
+            {int(dim) for dim in (kto_excluded_dims or [])} | {self.stepflag_dim}
+        )
+        if any(dim < 0 for dim in self.kto_excluded_dims):
+            raise ValueError("kto_excluded_dims must contain non-negative action dimensions")
+        self.kto_strict_reference = bool(kto_strict_reference)
+        if self.kto_weight > 0 and not self.kto_strict_reference:
+            raise ValueError("Phase 2.1 requires kto_strict_reference=true")
         self.posttrain_from_full_ckpt = bool(posttrain_from_full_ckpt)
         self._vlm_lora_injected = False
         self._ae_lora_injected = False

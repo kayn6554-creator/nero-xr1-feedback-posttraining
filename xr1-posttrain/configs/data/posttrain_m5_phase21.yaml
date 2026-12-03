@@ -9,6 +9,8 @@ data:
     train_datasets:
       batch_size: 4
       negatives_per_global_batch: 1
+      expected_world_size: 4
+      expected_accumulate_grad_batches: 4
       action_length: 30
       action_layout: nero_joint_sb
       step_prompt: true

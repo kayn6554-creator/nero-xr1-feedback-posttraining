@@ -11,7 +11,7 @@ MASTER_PORT="${MASTER_PORT:-29630}"
 
 cd "$XR1_ROOT"
 [[ -x "$PYTHON" ]] || { echo "Missing Python: $PYTHON" >&2; exit 2; }
-bash "$(dirname "$0")/phase21_preflight.sh"
+CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
 
 echo "Formal Phase 2.1 training"
 echo "GPUs=$GPU_IDS"

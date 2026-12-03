@@ -1,5 +1,6 @@
 # Copyright (C) 2026 Xiaomi Corporation.
 import math
+from contextlib import nullcontext
 import random
 
 import torch

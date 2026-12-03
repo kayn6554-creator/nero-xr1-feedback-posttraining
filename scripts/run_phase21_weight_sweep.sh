@@ -6,10 +6,11 @@ GPU_IDS="${CUDA_VISIBLE_DEVICES:-0,3,4,5}"
 PYTHON="${PYTHON:-$XR1_ROOT/.venv/bin/python}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output}"
 PORT_BASE="${PORT_BASE:-29621}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 cd "$XR1_ROOT"
 [[ -x "$PYTHON" ]] || { echo "Missing Python: $PYTHON" >&2; exit 2; }
-XR1_ROOT="$XR1_ROOT" OUTPUT_ROOT="$OUTPUT_ROOT" CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
+XR1_ROOT="$XR1_ROOT" OUTPUT_ROOT="$OUTPUT_ROOT" CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$SCRIPT_DIR/phase21_preflight.sh"
 
 for spec in "0.05:w005" "0.10:w010" "0.20:w020"; do
   weight="${spec%%:*}"

@@ -1,0 +1,39 @@
+# @package _global_
+model:
+  type: "BaseRunner"
+  params:
+    pretrained: /data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt
+    model:
+      type: "xr1"
+      stage2: true
+      posttrain_from_full_ckpt: true
+      freq_coefficient: 1.0
+      freq_excluded_dims: []
+      ffn_gradient_checkpointing: true
+      async_train: true
+      action_layout: nero_joint
+      training_repeat: 4
+      model_dtype: bfloat16
+      attn_implementation: sdpa
+      vlm_config_path: /data/hep/panhe/Qwen3-VL-4B-Instruct
+      skip_vlm_init: true
+      freeze_input_embeddings: true
+      reset_action_boundaries: false
+      kto_weight: 0.1
+      kto_beta: 2.0
+      kto_excluded_dims: [8]
+      kto_strict_reference: true
+      vlm_lora:
+        enabled: true
+        load_before_checkpoint: false
+        r: 16
+        alpha: 32
+        dropout: 0.05
+        target_modules: [q_proj, k_proj, v_proj, o_proj]
+      ae_lora:
+        enabled: true
+        r: 16
+        alpha: 32
+        dropout: 0.05
+        target_modules: [qkv_proj, o_proj, gate_proj, up_proj, down_proj]
+      stage2_full_trainable_modules: []

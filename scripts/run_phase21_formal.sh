@@ -5,7 +5,7 @@ XR1_ROOT="${XR1_ROOT:-/data/hep/panhe/xr1_posttrain}"
 GPU_IDS="${CUDA_VISIBLE_DEVICES:-0,3,4,5}"
 PYTHON="${PYTHON:-$XR1_ROOT/.venv/bin/python}"
 KTO_WEIGHT="${KTO_WEIGHT:-0.10}"
-OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output/project_xr1-4090-posttrain-phase21}"
+OUTPUT_ROOT="${OUTPUT_ROOT:-/data/hep/panhe/output}"
 EXP_NAME="${EXP_NAME:-m5-posttrain-phase21-kto-w010}"
 MASTER_PORT="${MASTER_PORT:-29630}"
 

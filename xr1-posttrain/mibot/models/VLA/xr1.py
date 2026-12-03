@@ -729,7 +729,7 @@ class xr1(nn.Module):
             loss_choice = loss_choice + 0.0 * (action_choice.sum() + score_choice.sum())
 
         stepflag_weight_denominator = pred.new_zeros((), dtype=torch.float32)
-        if self.kto_weight > 0 and self.stepflag_weight > 0:
+        if self.stepflag_weight > 0:
             if self.stepflag_dim < action_mask.shape[-1]:
                 step_mask = action_mask[..., self.stepflag_dim].bool() & is_neg_rep[:, None]
                 valid_step_samples = step_mask.any(dim=1)

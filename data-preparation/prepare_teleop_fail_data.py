@@ -71,7 +71,7 @@ def split_step_segments(step_index, fail_type: int):
     return segments
 
 
-def load_report_items(root: Path) -> dict[int, dict]:
+def load_report_items(root: Path) -> tuple[dict, dict[int, dict]]:
     summary_path = root / "report" / "summary.json"
     if not summary_path.is_file():
         raise FileNotFoundError(f"missing {summary_path}; rebuild the collector report first")
@@ -182,6 +182,11 @@ def convert_dataset(
 ):
     dataset_name = dataset_root.name
     info = read_json(dataset_root / "meta" / "info.json")
+    fps = float(info.get("fps", 10))
+    if abs(fps - 10.0) > 1e-6:
+        raise ValueError(
+            f"{dataset_name}: expected 10 Hz data for the M5 action horizon, got {fps} Hz"
+        )
     features = info.get("features", {})
     required_features = {"step_index", "observation.state", "action"}
     missing = required_features - set(features)

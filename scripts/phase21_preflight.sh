@@ -11,6 +11,9 @@ GPU_IDS="${CUDA_VISIBLE_DEVICES:-0,3,4,5}"
 fail() { echo "BLOCKED: $*" >&2; exit 2; }
 
 [[ -d "$XR1_ROOT" ]] || fail "XR1_ROOT missing: $XR1_ROOT"
+[[ -f "$XR1_ROOT/phase21_overlay_applied.json" ]] || fail "Phase 2.1 overlay not installed in XR1_ROOT"
+[[ -f "$XR1_ROOT/mibot/utils/phase21_loss.py" ]] || fail "Phase 2.1 loss helper missing"
+[[ -f "$XR1_ROOT/mibot/data/datamodule/phase21_datamodule.py" ]] || fail "Phase 2.1 DataModule missing"
 [[ -f "$PHASE1_CKPT" ]] || fail "Phase 1 merged checkpoint missing: $PHASE1_CKPT"
 [[ -d "$BASE_DATA/data/human" ]] || fail "base human data missing: $BASE_DATA/data/human"
 [[ -d "$BASE_DATA/data/rollout_pos" ]] || fail "rollout_pos missing"

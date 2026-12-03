@@ -58,7 +58,7 @@ python3 scripts/apply_phase21_overlay.py \
 通过后会：
 - 将原文件备份到 target/.phase21_backups/<timestamp>/；
 - 只更新三个指定文件；
-- 新增 Phase 2.1 loss helper、DataModule、config、tests；
+- 新增 Phase 2.1 loss helper、DataModule、config、tests，以及供测试导入的 teleop fail converter；
 - 对 Python 文件运行 py_compile；
 - 写入 phase21_overlay_applied.json；
 - 不修改 checkpoint、原始数据，也不启动训练。

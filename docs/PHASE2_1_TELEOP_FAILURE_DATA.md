@@ -73,6 +73,7 @@ Phase 2.1 的负向目标拆为两条：
 这样失败阶段的关节/夹爪动作可以受到负反馈，而 collector 明确记录的阶段标签仍然可以被模型学习。成功示范和安全前缀仍按原有正向 MSE/Frequency/Choice/Score 训练。
 
 注意：Step Flag 的单独正向损失只在 action mask 确认该通道有效时生效。若输入数据没有有效 step_index，数据集应先排查，不可伪造边界。
+每个生成的 Step chunk 内 step_index 保持常量，因此 chunk 内不包含“进入下一 Step”的边界；它只监督当前 Step 内的 no-boundary 状态。真实 Step 1→2 等转换仍由原有完整成功示范提供。转换器不会在 chunk 末尾合成一个虚假的 Step 转换标记。
 
 ## 5. 数据转换结果
 

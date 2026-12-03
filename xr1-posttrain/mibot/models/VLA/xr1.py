@@ -1,7 +1,6 @@
 # Copyright (C) 2026 Xiaomi Corporation.
 import math
 import random
-from contextlib import nullcontext
 
 import torch
 import torch.nn as nn
@@ -23,6 +22,7 @@ from mibot.models.VLM.qwen3vl import (
     Qwen3VLForConditionalGeneration,
 )
 from mibot.utils.model_utils import auto_cast
+from mibot.utils.phase21_loss import distributed_weighted_mean, require_disable_adapter
 
 
 def modulate(x, shift, scale):
@@ -248,6 +248,8 @@ class xr1(nn.Module):
         stage2_full_trainable_modules=None,
         kto_weight=0.0,
         kto_beta=2.0,
+        kto_excluded_dims=None,
+        kto_strict_reference=True,
         posttrain_from_full_ckpt=False,
     ):
         super().__init__()
@@ -275,6 +277,10 @@ class xr1(nn.Module):
         self.stage2_full_trainable_modules = list(stage2_full_trainable_modules or [])
         self.kto_weight = float(kto_weight)
         self.kto_beta = float(kto_beta)
+        self.kto_excluded_dims = sorted({int(dim) for dim in (kto_excluded_dims or [])})
+        if any(dim < 0 for dim in self.kto_excluded_dims):
+            raise ValueError("kto_excluded_dims must contain non-negative action dimensions")
+        self.kto_strict_reference = bool(kto_strict_reference)
         self.posttrain_from_full_ckpt = bool(posttrain_from_full_ckpt)
         self._vlm_lora_injected = False
         self._ae_lora_injected = False
@@ -603,9 +609,13 @@ class xr1(nn.Module):
             choice_mask = batch.pop("vlm_action_mask")
             state_embeds = self.state_projector_choice(state.flatten(0, 1))
             use_kto_ref = return_loss and self.kto_weight > 0 and bool(is_negative.any())
+            if return_loss and self.kto_weight > 0 and self.kto_strict_reference:
+                if not callable(getattr(self.vlm, "disable_adapter", None)):
+                    raise RuntimeError("Phase 2.1 requires VLM.disable_adapter() for reference-policy evaluation")
+                if not callable(getattr(self.dit, "disable_adapter", None)):
+                    raise RuntimeError("Phase 2.1 requires DiT.disable_adapter() for reference-policy evaluation")
             if use_kto_ref:
-                vlm_ctx = self.vlm.disable_adapter() if hasattr(self.vlm, "disable_adapter") else nullcontext()
-                with torch.no_grad(), vlm_ctx:
+                with torch.no_grad(), require_disable_adapter(self.vlm, "VLM"):
                     ref_vlm_outputs = self.vlm(
                         **batch, state_embeds=state_embeds, use_cache=True, skip_logits=True
                     )
@@ -706,19 +716,52 @@ class xr1(nn.Module):
         )
         if not bool(pos_orig.any()):
             loss_choice = loss_choice + 0.0 * (action_choice.sum() + score_choice.sum())
-        if self.kto_weight > 0 and bool(is_neg_rep.any()):
-            ref_kwargs = dict(kwargs, past_key_values=ref_pkv)
-            dit_ctx = self.dit.disable_adapter() if hasattr(self.dit, "disable_adapter") else nullcontext()
-            with torch.no_grad(), dit_ctx:
-                ref_pred = self.dit_forward(
-                    torch.cat([prefix, noisy_action[:, prefix_length:]], dim=1), timestep, **ref_kwargs
-                )[:, prefix_length:]
-            m_neg = action_mask[is_neg_rep].float()
-            denom = m_neg.sum(dim=(1, 2)).clamp_min(1.0)
-            mse_theta = ((pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
-            mse_ref = ((ref_pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
-            w_neg = sample_weight_rep[is_neg_rep].float()
-            loss_kto = (torch.sigmoid(-self.kto_beta * (mse_theta - mse_ref)) * w_neg).sum() / w_neg.sum().clamp_min(1e-6)
+        kto_weight_denominator = pred.new_zeros((), dtype=torch.float32)
+        if self.kto_weight > 0:
+            if bool(is_neg_rep.any()):
+                ref_kwargs = dict(kwargs, past_key_values=ref_pkv)
+                with torch.no_grad(), require_disable_adapter(self.dit, "DiT"):
+                    ref_pred = self.dit_forward(
+                        torch.cat([prefix, noisy_action[:, prefix_length:]], dim=1), timestep, **ref_kwargs
+                    )[:, prefix_length:]
+
+                neg_pred = pred[is_neg_rep].float()
+                neg_target = target[is_neg_rep].float()
+                neg_ref = ref_pred[is_neg_rep].float()
+                m_neg = action_mask[is_neg_rep].bool().clone()
+                for dim in self.kto_excluded_dims:
+                    if dim < m_neg.shape[-1]:
+                        m_neg[..., dim] = False
+                valid_neg = m_neg.any(dim=(1, 2))
+                if bool(valid_neg.any()):
+                    m_valid = m_neg[valid_neg].float()
+                    denom = m_valid.sum(dim=(1, 2)).clamp_min(1.0)
+                    mse_theta = (
+                        ((neg_pred[valid_neg] - neg_target[valid_neg]).pow(2) * m_valid)
+                        .sum(dim=(1, 2)) / denom
+                    )
+                    mse_ref = (
+                        ((neg_ref[valid_neg] - neg_target[valid_neg]).pow(2) * m_valid)
+                        .sum(dim=(1, 2)) / denom
+                    )
+                    w_neg = sample_weight_rep[is_neg_rep].float()[valid_neg]
+                    local_kto_numerator = (
+                        torch.sigmoid(-self.kto_beta * (mse_theta - mse_ref)) * w_neg
+                    ).sum()
+                    local_kto_denominator = w_neg.sum()
+                else:
+                    local_kto_numerator = pred.sum() * 0.0
+                    local_kto_denominator = pred.new_zeros((), dtype=torch.float32)
+            else:
+                local_kto_numerator = pred.sum() * 0.0
+                local_kto_denominator = pred.new_zeros((), dtype=torch.float32)
+
+            # Every rank calls this collective, including ranks with no local
+            # negative sample. DDP then averages the world-size-scaled local
+            # numerators into the true global weighted mean.
+            loss_kto, kto_weight_denominator = distributed_weighted_mean(
+                local_kto_numerator, local_kto_denominator, pred
+            )
         else:
             loss_kto = pred.sum() * 0.0
         loss = (
@@ -735,78 +778,103 @@ class xr1(nn.Module):
             "loss_l1": loss_choice,
             "loss_score": loss_score,
             "loss_kto": loss_kto,
+            "kto_weight_denominator": kto_weight_denominator,
         }
 
     def compute_flow_loss(self, pred, target, action_mask, weight, sample_weight=None, active_mask=None):
         pred, target, weight = pred.float(), target.float(), weight.float()
         if active_mask is not None:
-            if not torch.any(active_mask):
-                zero = (pred.sum() + target.sum()) * 0.0
-                return zero, zero
             pred = pred[active_mask]
             target = target[active_mask]
             action_mask = action_mask[active_mask]
             weight = weight[active_mask]
             if sample_weight is not None:
                 sample_weight = sample_weight[active_mask]
-        if not torch.any(action_mask):
-            zero = (pred.sum() + target.sum()) * 0.0
-            return zero, zero
         action_mask = action_mask.bool()
-        with torch.no_grad():
-            weight = weight.clone()
-            weight[action_mask] /= weight[action_mask].mean()
-            weight.clamp_(0.5, 5.0)
-        if sample_weight is None:
-            loss_mse = (F.mse_loss(pred, target, reduction="none") * weight)[action_mask].mean()
+        zero = pred.sum() * 0.0
+        local_zero_den = torch.zeros((), device=pred.device, dtype=torch.float32)
+        sw = (
+            sample_weight.float()
+            if sample_weight is not None
+            else torch.ones(pred.shape[0], device=pred.device, dtype=torch.float32)
+        )
+
+        if pred.shape[0] > 0 and bool(action_mask.any()):
+            with torch.no_grad():
+                weight = weight.clone()
+                weight[action_mask] /= weight[action_mask].mean()
+                weight.clamp_(0.5, 5.0)
+            elem = F.mse_loss(pred, target, reduction="none") * weight * action_mask.float()
+            mask_count = action_mask.float().sum(dim=(1, 2))
+            valid_samples = mask_count > 0
+            per_sample = elem.sum(dim=(1, 2)) / mask_count.clamp_min(1.0)
+            local_mse_numerator = (per_sample[valid_samples] * sw[valid_samples]).sum()
+            local_mse_denominator = sw[valid_samples].sum()
         else:
-            sw = sample_weight.float()
-            elem = (F.mse_loss(pred, target, reduction="none") * weight) * action_mask.float()
-            per_s = elem.sum(dim=(1, 2)) / action_mask.float().sum(dim=(1, 2)).clamp_min(1.0)
-            vs = action_mask.any(dim=(1, 2))
-            loss_mse = (per_s[vs] * sw[vs]).sum() / sw[vs].sum().clamp_min(1e-6)
-        if pred.device.type == "npu":
-            # CANN 8.0 on Ascend 910A lowers rfft through an FP32 matmul that
-            # is unsupported in keep-type mode.  A real-valued DFT over the
-            # short (30-step) action horizon is mathematically equivalent to
-            # abs(rfft(pred - target)) and keeps all spectral arithmetic in
-            # supported real-valued operations and model dtype.
-            residual = (pred - target).to(self.model_dtype)
-            sequence_length = residual.shape[1]
-            time = torch.arange(sequence_length, device=residual.device, dtype=residual.dtype)
-            frequency = torch.arange(
-                sequence_length // 2 + 1,
-                device=residual.device,
-                dtype=residual.dtype,
-            )
-            angular_scale = residual.new_tensor(2.0 * math.pi / sequence_length)
-            angle = angular_scale * time[:, None] * frequency[None, :]
-            expanded = residual[:, :, None, :]
-            real = (expanded * torch.cos(angle)[None, :, :, None]).sum(dim=1)
-            imag = -(expanded * torch.sin(angle)[None, :, :, None]).sum(dim=1)
-            freq = torch.sqrt(real.float().square() + imag.float().square() + 1e-12)
+            local_mse_numerator = zero
+            local_mse_denominator = local_zero_den
+        loss_mse, _ = distributed_weighted_mean(
+            local_mse_numerator, local_mse_denominator, pred
+        )
+
+        # Frequency loss is reduced over the same global positive population.
+        if pred.shape[0] == 0 or not bool(action_mask.any()):
+            local_freq_numerator = zero
+            local_freq_denominator = local_zero_den
         else:
-            freq = (torch.fft.rfft(pred, dim=1) - torch.fft.rfft(target, dim=1)).abs()
-        valid_batch = action_mask[:, -1].any(dim=1)
-        if not torch.any(valid_batch):
-            return loss_mse, freq.sum() * 0.0
-        freq_mask = action_mask[valid_batch, : freq.shape[1]].clone()
-        dims = [dim for dim in self.freq_excluded_dims if dim < freq_mask.shape[-1]]
-        freq_mask[:, :, dims] = False
-        if self.action_layout == "piper_left_joint":
-            valid_count = action_mask.sum(dim=(1, 2)).clamp_min(1)
-            freq_weight = (weight * action_mask).sum(dim=(1, 2)) / valid_count
-        else:
-            freq_weight = weight.mean(dim=(1, 2))
-        freq_weight = freq_weight.view(-1, 1, 1)
-        if sample_weight is None:
-            loss_freq = (freq * freq_weight)[valid_batch][freq_mask].mean()
-        else:
-            sw_vb = sample_weight.float()[valid_batch]
-            ef = (freq * freq_weight)[valid_batch] * freq_mask.float()
-            pf = ef.sum(dim=(1, 2)) / freq_mask.float().sum(dim=(1, 2)).clamp_min(1.0)
-            vf = freq_mask.any(dim=(1, 2))
-            loss_freq = (pf[vf] * sw_vb[vf]).sum() / sw_vb[vf].sum().clamp_min(1e-6) if torch.any(vf) else freq.sum() * 0.0
+            if pred.device.type == "npu":
+                residual = (pred - target).to(self.model_dtype)
+                sequence_length = residual.shape[1]
+                time = torch.arange(sequence_length, device=residual.device, dtype=residual.dtype)
+                frequency = torch.arange(
+                    sequence_length // 2 + 1,
+                    device=residual.device,
+                    dtype=residual.dtype,
+                )
+                angular_scale = residual.new_tensor(2.0 * math.pi / sequence_length)
+                angle = angular_scale * time[:, None] * frequency[None, :]
+                expanded = residual[:, :, None, :]
+                real = (expanded * torch.cos(angle)[None, :, :, None]).sum(dim=1)
+                imag = -(expanded * torch.sin(angle)[None, :, :, None]).sum(dim=1)
+                freq = torch.sqrt(real.float().square() + imag.float().square() + 1e-12)
+            else:
+                freq = (torch.fft.rfft(pred, dim=1) - torch.fft.rfft(target, dim=1)).abs()
+
+            valid_batch = action_mask[:, -1].any(dim=1)
+            if not bool(valid_batch.any()):
+                local_freq_numerator = zero
+                local_freq_denominator = local_zero_den
+            else:
+                freq_mask = action_mask[valid_batch, : freq.shape[1]].clone()
+                dims = [dim for dim in self.freq_excluded_dims if dim < freq_mask.shape[-1]]
+                if dims:
+                    freq_mask[:, :, dims] = False
+                if self.action_layout == "piper_left_joint":
+                    valid_count = action_mask.sum(dim=(1, 2)).clamp_min(1)
+                    freq_weight = (weight * action_mask).sum(dim=(1, 2)) / valid_count
+                else:
+                    freq_weight = weight.mean(dim=(1, 2))
+                freq_weight = freq_weight.view(-1, 1, 1)
+                weighted_freq = (freq * freq_weight)[valid_batch]
+                valid_freq_samples = freq_mask.any(dim=(1, 2))
+                if bool(valid_freq_samples.any()):
+                    per_sample_freq = (
+                        (weighted_freq * freq_mask.float()).sum(dim=(1, 2))
+                        / freq_mask.float().sum(dim=(1, 2)).clamp_min(1.0)
+                    )
+                    sample_weights_freq = sw[valid_batch]
+                    local_freq_numerator = (
+                        per_sample_freq[valid_freq_samples]
+                        * sample_weights_freq[valid_freq_samples]
+                    ).sum()
+                    local_freq_denominator = sample_weights_freq[valid_freq_samples].sum()
+                else:
+                    local_freq_numerator = zero
+                    local_freq_denominator = local_zero_den
+
+        loss_freq, _ = distributed_weighted_mean(
+            local_freq_numerator, local_freq_denominator, pred
+        )
         return loss_mse, loss_freq
 
     def compute_choice_loss(self, action_pred, score_pred, target, mask, actual_lengths, sample_weight=None, active_mask=None):
@@ -833,8 +901,26 @@ class xr1(nn.Module):
             score_losses.append(((score_pred[sample_index] - choice_error.detach()) ** 2).mean() * w_i)
             weights.append(w_i)
             start = end
-        if not action_losses:
-            zero = action_pred.sum() * 0.0 + score_pred.sum() * 0.0
-            return zero, zero
-        denom = max(sum(weights), 1e-6)
-        return torch.stack(action_losses).sum() / denom, torch.stack(score_losses).sum() / denom
+
+        zero = action_pred.sum() * 0.0 + score_pred.sum() * 0.0
+        if action_losses:
+            local_action_numerator = torch.stack(action_losses).sum()
+            local_score_numerator = torch.stack(score_losses).sum()
+            local_denominator = torch.tensor(
+                sum(weights), device=action_pred.device, dtype=torch.float32
+            )
+        else:
+            local_action_numerator = zero
+            local_score_numerator = zero
+            local_denominator = torch.zeros(
+                (), device=action_pred.device, dtype=torch.float32
+            )
+
+        loss_action, _ = distributed_weighted_mean(
+            local_action_numerator, local_denominator, action_pred
+        )
+        loss_score, _ = distributed_weighted_mean(
+            local_score_numerator, local_denominator, score_pred
+        )
+        return loss_action, loss_score
+

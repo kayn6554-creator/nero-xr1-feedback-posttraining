@@ -650,7 +650,7 @@ class xr1(nn.Module):
             vlm_outputs.attention_mask,
             segments,
         )
-        if self.training and return_loss and self.kto_weight > 0 and bool(is_negative.any()):
+        if return_loss and self.kto_weight > 0 and bool(is_negative.any()):
             ref_pkv, _, _ = self._unpad(
                 list(ref_vlm_outputs.past_key_values),
                 ref_vlm_outputs.position_ids,

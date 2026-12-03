@@ -19,7 +19,7 @@ fail() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ -d "$TELEOP_DATA/data/teleop_fail_negative" ]] || fail "teleop negative directory missing"
 [[ -f "$TELEOP_DATA/manifest_teleop_fail.json" ]] || fail "teleop conversion manifest missing"
 
-pos_count=$(find "$BASE_DATA/data" "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)
+pos_count=$(find "$BASE_DATA/data/human" "$BASE_DATA/data/rollout_pos" "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)
 neg_count=$(find "$BASE_DATA/data/rollout_neg" "$TELEOP_DATA/data/teleop_fail_negative" -type f -name '*.json' | wc -l)
 (( pos_count > 0 )) || fail "no positive JSON trajectories found"
 (( neg_count > 0 )) || fail "no negative JSON trajectories found"

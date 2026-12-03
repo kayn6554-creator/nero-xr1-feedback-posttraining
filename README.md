@@ -51,3 +51,18 @@
 ## 边界
 
 仓库不包含模型权重、原始录像/JPG、真实轨迹 JSON、完整训练日志或 venv。需使用实验室现有数据与机器。Phase 2 checkpoint 仍保存在训练服务器，当前 evidence 仅含文件清单，不含权重二进制。服务器实际训练工作区有未提交改动，完整 git diff 尚未归档；在补齐关键文件哈希/diff 前，不能声称仅凭仓库 commit 就能完全复现该次训练。不要将凭证或原始数据提交 GitHub。
+
+
+## Phase 2.1 implementation branch (in progress)
+
+A separate branch now contains the corrected Phase 2.1 implementation and the dedicated four-step teleoperation failure-data pipeline. It is not merged into main yet.
+
+- [Phase 2.1 implementation/runbook](docs/PHASE2_1_IMPLEMENTATION.md)
+- [Four-step teleoperation failure data design](docs/PHASE2_1_TELEOP_FAILURE_DATA.md)
+- [Read-only teleop failure inventory](data-preparation/inspect_teleop_fail_data.py)
+- [Step-aware teleop failure converter](data-preparation/prepare_teleop_fail_data.py)
+- [Phase 2.1 source and tests](xr1-posttrain/)
+
+The new converter keeps completed steps before Fk as positive chunks and marks only the failed Step k as negative. Phase 2.1 excludes Step Flag dimension 8 from negative suppression and gives it a separate positive Flow loss. The sampler supplies one negative anchor per 4-GPU global microbatch.
+
+**Not yet run:** real-data inventory/conversion, overlay installation on 113, unit tests in the Atlas/4090 environment, smoke sweep, or formal training. Do not describe Phase 2.1 as trained until those steps complete.

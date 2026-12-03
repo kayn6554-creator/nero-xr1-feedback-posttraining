@@ -23,6 +23,8 @@ model:
       kto_beta: 2.0
       kto_excluded_dims: [8]
       kto_strict_reference: true
+      stepflag_dim: 8
+      stepflag_weight: 0.5
       vlm_lora:
         enabled: true
         load_before_checkpoint: false

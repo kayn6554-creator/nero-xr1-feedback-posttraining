@@ -251,6 +251,8 @@ class xr1(nn.Module):
         kto_beta=2.0,
         kto_excluded_dims=None,
         kto_strict_reference=True,
+        stepflag_dim=8,
+        stepflag_weight=0.5,
         posttrain_from_full_ckpt=False,
     ):
         super().__init__()
@@ -282,6 +284,10 @@ class xr1(nn.Module):
         if any(dim < 0 for dim in self.kto_excluded_dims):
             raise ValueError("kto_excluded_dims must contain non-negative action dimensions")
         self.kto_strict_reference = bool(kto_strict_reference)
+        self.stepflag_dim = int(stepflag_dim)
+        self.stepflag_weight = float(stepflag_weight)
+        if self.stepflag_dim < 0 or self.stepflag_weight < 0:
+            raise ValueError("stepflag_dim and stepflag_weight must be non-negative")
         self.posttrain_from_full_ckpt = bool(posttrain_from_full_ckpt)
         self._vlm_lora_injected = False
         self._ae_lora_injected = False
@@ -717,6 +723,38 @@ class xr1(nn.Module):
         )
         if not bool(pos_orig.any()):
             loss_choice = loss_choice + 0.0 * (action_choice.sum() + score_choice.sum())
+
+        stepflag_weight_denominator = pred.new_zeros((), dtype=torch.float32)
+        if self.kto_weight > 0 and self.stepflag_weight > 0:
+            if self.stepflag_dim < action_mask.shape[-1]:
+                step_mask = action_mask[..., self.stepflag_dim].bool() & is_neg_rep[:, None]
+                valid_step_samples = step_mask.any(dim=1)
+                if bool(valid_step_samples.any()):
+                    step_error = (
+                        pred[..., self.stepflag_dim].float()
+                        - target[..., self.stepflag_dim].float()
+                    ).pow(2)
+                    step_count = step_mask.float().sum(dim=1).clamp_min(1.0)
+                    per_sample_step = (
+                        step_error * step_mask.float()
+                    ).sum(dim=1) / step_count
+                    step_weights = sample_weight_rep.float()[valid_step_samples]
+                    local_step_numerator = (
+                        per_sample_step[valid_step_samples] * step_weights
+                    ).sum()
+                    local_step_denominator = step_weights.sum()
+                else:
+                    local_step_numerator = pred.sum() * 0.0
+                    local_step_denominator = pred.new_zeros((), dtype=torch.float32)
+            else:
+                local_step_numerator = pred.sum() * 0.0
+                local_step_denominator = pred.new_zeros((), dtype=torch.float32)
+            loss_stepflag, stepflag_weight_denominator = distributed_weighted_mean(
+                local_step_numerator, local_step_denominator, pred
+            )
+        else:
+            loss_stepflag = pred.sum() * 0.0
+
         kto_weight_denominator = pred.new_zeros((), dtype=torch.float32)
         if self.kto_weight > 0:
             if bool(is_neg_rep.any()):
@@ -770,6 +808,7 @@ class xr1(nn.Module):
             + self.freq_coefficient * loss_freq
             + 0.5 * loss_choice
             + 0.5 * loss_score
+            + self.stepflag_weight * loss_stepflag
             + self.kto_weight * loss_kto
         )
         return {
@@ -778,7 +817,9 @@ class xr1(nn.Module):
             "loss_freq": loss_freq,
             "loss_l1": loss_choice,
             "loss_score": loss_score,
+            "loss_stepflag": loss_stepflag,
             "loss_kto": loss_kto,
+            "stepflag_weight_denominator": stepflag_weight_denominator,
             "kto_weight_denominator": kto_weight_denominator,
         }
 

@@ -9,7 +9,7 @@ PORT_BASE="${PORT_BASE:-29621}"
 
 cd "$XR1_ROOT"
 [[ -x "$PYTHON" ]] || { echo "Missing Python: $PYTHON" >&2; exit 2; }
-bash "$(dirname "$0")/phase21_preflight.sh"
+CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
 
 for spec in "0.05:w005" "0.10:w010" "0.20:w020"; do
   weight="${spec%%:*}"

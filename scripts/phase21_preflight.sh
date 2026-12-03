@@ -21,6 +21,9 @@ fail() { echo "BLOCKED: $*" >&2; exit 2; }
 
 pos_count=$(find "$BASE_DATA/data/human" "$BASE_DATA/data/rollout_pos" "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)
 neg_count=$(find "$BASE_DATA/data/rollout_neg" "$TELEOP_DATA/data/teleop_fail_negative" -type f -name '*.json' | wc -l)
+teleop_pos_count=$(find "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)
+teleop_neg_count=$(find "$TELEOP_DATA/data/teleop_fail_negative" -type f -name '*.json' | wc -l)
+(( teleop_neg_count > 0 )) || fail "teleop failure converter produced no negative Step chunks"
 (( pos_count > 0 )) || fail "no positive JSON trajectories found"
 (( neg_count > 0 )) || fail "no negative JSON trajectories found"
 
@@ -46,6 +49,8 @@ nvidia-smi -L
 
 echo "Positive JSON trajectories: $pos_count"
 echo "Negative JSON trajectories: $neg_count"
+echo "Teleop safe-prefix chunks: $teleop_pos_count"
+echo "Teleop failed-Step chunks: $teleop_neg_count"
 echo "GPU selection: $GPU_IDS"
 echo "Phase 1 checkpoint: $PHASE1_CKPT"
 echo "Preflight passed. This script did not start training."

@@ -34,6 +34,9 @@ ADDED = [
     "tests/test_phase21_distributed_loss.py",
     "tests/test_phase21_teleop_split.py",
 ]
+ROOT_ADDED = [
+    "data-preparation/prepare_teleop_fail_data.py",
+]
 
 
 def git_blob_sha(data: bytes) -> str:
@@ -92,6 +95,13 @@ def main():
             mismatches.append(f"missing overlay source: {source}")
         if target.exists():
             mismatches.append(f"refusing to overwrite existing target: {target}")
+    for relative in ROOT_ADDED:
+        source = REPO_ROOT / relative
+        target = target_root / relative
+        if not source.is_file():
+            mismatches.append(f"missing overlay source: {source}")
+        if target.exists():
+            mismatches.append(f"refusing to overwrite existing target: {target}")
 
     if mismatches:
         print("BLOCKED: no files were changed.", file=sys.stderr)
@@ -119,6 +129,12 @@ def main():
 
         for relative in ADDED:
             source = SOURCE_ROOT / relative
+            target = target_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied_new.append(relative)
+        for relative in ROOT_ADDED:
+            source = REPO_ROOT / relative
             target = target_root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
@@ -157,7 +173,7 @@ def main():
         },
         "added_files": {
             relative: sha256(target_root / relative)
-            for relative in ADDED
+            for relative in (ADDED + ROOT_ADDED)
         },
         "checkpoints_or_datasets_modified": False,
         "training_started": False,

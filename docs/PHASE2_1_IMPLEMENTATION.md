@@ -79,6 +79,8 @@ python3 scripts/apply_phase21_overlay.py \
     └── teleop_fail_negative/
 ~~~
 
+在 113 上可先单独运行 scripts/validate_phase21_teleop_data.py；phase21_preflight.sh 也会自动执行这项校验，确认每个 JSON 的 Fk/Step 标签、动作/状态长度、正负目录归属和 front/wrist 视频路径。
+
 ## 5. 单元测试
 
 ~~~bash

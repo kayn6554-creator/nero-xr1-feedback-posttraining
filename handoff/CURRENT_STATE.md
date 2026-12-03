@@ -1,4 +1,6 @@
-# 当前交接：2026-12-03 Phase 2 训练完成后的状态
+# 当前交接：2026-12-03
+
+Phase 2.1 `prefix` 已在 113 完成真实数据预检与两步双卡训练。最新数据、代码版本和正式启动配置见 [113 实机交接](PHASE2_1_PREFIX_20261203.md)。下文 Phase 1 / Phase 2 记录保留为基线。
 
 ## 1. 当前结论
 
@@ -80,15 +82,7 @@
 **当前准确状态：Phase 2 训练完成；算法效果、模型导出与真机收益仍待验证。**
 
 
-## 7. Phase 2.1 implementation branch added (not yet trained)
+## 7. Phase 2.1 后续验证
 
-A separate branch, phase2.1-teleop-failure-feedback-20261203, now contains the corrected implementation and data pipeline.
-
-- New source review and runbook: docs/PHASE2_1_IMPLEMENTATION.md
-- Dedicated F1–F4 teleoperation failure-data design: docs/PHASE2_1_TELEOP_FAILURE_DATA.md
-- The old Phase 2 training pool did not include the dedicated nero_*_fail* teleoperation datasets: prepare_posttrain_data.py only enumerated eight ordinary human datasets; rollout negatives came from vla_eval/vla_runs.
-- The new converter splits Fk episodes into safe positive prefix Steps and one negative failed Step. It does not fabricate frame-level attribution.
-- Model loss separates physical-action KTO suppression from positive Step Flag Flow supervision.
-- DDP loss normalization and negative-balanced sampling are implemented with unit tests.
-
-**Status:** code and docs are committed on the feature branch only. Real data inventory/conversion, overlay installation, unit tests, 100-step weight sweep and 1000-step training have not been executed. Phase 2.1 must not be reported as trained or evaluated yet.
+- `prefix` 的正式运行需要四卡日志、全局负样本统计与 step500/step1000 checkpoint 证据。当前已确认的是双卡两步验证。
+- 固定负样本比例、负样本 Step Flag 独立正向损失及 KTO 权重扫描属于 [现有 overlay 方案](../docs/PHASE2_1_IMPLEMENTATION.md)，该方案的实机运行待确认。

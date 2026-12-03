@@ -148,6 +148,7 @@ def main():
             "mibot/data/__init__.py",
             "mibot/utils/phase21_loss.py",
             "mibot/data/datamodule/phase21_datamodule.py",
+            "data-preparation/prepare_teleop_fail_data.py",
         ]:
             py_compile.compile(str(target_root / relative), doraise=True)
 

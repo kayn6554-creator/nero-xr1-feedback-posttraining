@@ -11,7 +11,7 @@ model:
       freq_excluded_dims: []
       ffn_gradient_checkpointing: true
       async_train: true
-      action_layout: nero_joint
+      action_layout: nero_joint_sb
       training_repeat: 4
       model_dtype: bfloat16
       attn_implementation: sdpa

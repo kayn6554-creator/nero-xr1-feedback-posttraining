@@ -1,0 +1,103 @@
+--- a/mibot/models/VLA/xr1.py
++++ b/mibot/models/VLA/xr1.py
+@@ -2,6 +2,8 @@
+ import math
+ import random
+ from contextlib import nullcontext
++
++from mibot.utils.phase21_flow_feedback import physical_error_delta, reduce_feedback, reference_forward
+ 
+ import torch
+ import torch.nn as nn
+@@ -441,6 +443,14 @@
+             for name in self.stage2_full_trainable_modules:
+                 getattr(self, name).requires_grad_(True)
+             self._validate_stage2_trainable_parameters()
++        if self.kto_weight > 0:
++            if (not self.stage2 or not self.posttrain_from_full_ckpt
++                    or self.stage2_full_trainable_modules
++                    or self.reset_action_boundaries_after_load
++                    or not self._vlm_lora_injected or not self._ae_lora_injected
++                    or not all(callable(getattr(module, "disable_adapter", None))
++                               for module in (self.vlm, self.dit))):
++                raise RuntimeError("Phase 2.1 requires a frozen full checkpoint with PEFT VLM and DiT LoRA")
+         if torch.cuda.is_available():
+             _patch_qwen_vision_conv3d(self.vlm)
+ 
+@@ -591,6 +601,7 @@
+             sample_weight = torch.ones(action.shape[0], device=action.device, dtype=torch.float32)
+         if is_negative is None:
+             is_negative = torch.zeros(action.shape[0], device=action.device, dtype=torch.bool)
++        use_kto_ref = self.training and return_loss and self.kto_weight > 0 and bool(is_negative.any())
+         if self.training:
+             prefix_length = self._sample_training_prefix_length()
+         else:
+@@ -602,10 +613,8 @@
+             choice_target = batch.pop("vlm_action_target")
+             choice_mask = batch.pop("vlm_action_mask")
+             state_embeds = self.state_projector_choice(state.flatten(0, 1))
+-            use_kto_ref = return_loss and self.kto_weight > 0 and bool(is_negative.any())
+             if use_kto_ref:
+-                vlm_ctx = self.vlm.disable_adapter() if hasattr(self.vlm, "disable_adapter") else nullcontext()
+-                with torch.no_grad(), vlm_ctx:
++                with reference_forward(self.vlm):
+                     ref_vlm_outputs = self.vlm(
+                         **batch, state_embeds=state_embeds, use_cache=True, skip_logits=True
+                     )
+@@ -629,7 +638,7 @@
+             vlm_outputs.attention_mask,
+             segments,
+         )
+-        if self.training and return_loss and self.kto_weight > 0 and bool(is_negative.any()):
++        if use_kto_ref:
+             ref_pkv, _, _ = self._unpad(
+                 list(ref_vlm_outputs.past_key_values),
+                 ref_vlm_outputs.position_ids,
+@@ -706,21 +715,24 @@
+         )
+         if not bool(pos_orig.any()):
+             loss_choice = loss_choice + 0.0 * (action_choice.sum() + score_choice.sum())
+-        if self.kto_weight > 0 and bool(is_neg_rep.any()):
+-            ref_kwargs = dict(kwargs, past_key_values=ref_pkv)
+-            dit_ctx = self.dit.disable_adapter() if hasattr(self.dit, "disable_adapter") else nullcontext()
+-            with torch.no_grad(), dit_ctx:
+-                ref_pred = self.dit_forward(
+-                    torch.cat([prefix, noisy_action[:, prefix_length:]], dim=1), timestep, **ref_kwargs
+-                )[:, prefix_length:]
+-            m_neg = action_mask[is_neg_rep].float()
+-            denom = m_neg.sum(dim=(1, 2)).clamp_min(1.0)
+-            mse_theta = ((pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
+-            mse_ref = ((ref_pred[is_neg_rep].float() - target[is_neg_rep].float()).pow(2) * m_neg).sum(dim=(1, 2)) / denom
+-            w_neg = sample_weight_rep[is_neg_rep].float()
+-            loss_kto = (torch.sigmoid(-self.kto_beta * (mse_theta - mse_ref)) * w_neg).sum() / w_neg.sum().clamp_min(1e-6)
+-        else:
+-            loss_kto = pred.sum() * 0.0
++        kto_metrics = {}
++        loss_kto = pred.float().sum() * 0.0
++        if self.kto_weight > 0:
++            # Every rank enters the reduction, including ranks with no negatives.
++            delta = pred[:0].float().sum(dim=(1, 2))
++            negative_weights = sample_weight_rep[:0].float()
++            if use_kto_ref:
++                ref_kwargs = dict(kwargs, past_key_values=ref_pkv)
++                with reference_forward(self.dit):
++                    ref_pred = self.dit_forward(
++                        torch.cat([prefix, noisy_action[:, prefix_length:]], dim=1), timestep, **ref_kwargs
++                    )[:, prefix_length:]
++                delta, valid = physical_error_delta(
++                    pred[is_neg_rep], ref_pred[is_neg_rep], target[is_neg_rep], action_mask[is_neg_rep]
++                )
++                negative_weights = sample_weight_rep[is_neg_rep].float() * valid
++            loss_kto, kto_metrics = reduce_feedback(delta, negative_weights, self.kto_beta, self.training_repeat)
++            kto_metrics["kto_weighted_contribution"] = self.kto_weight * loss_kto.detach()
+         loss = (
+             0.5 * loss_mse
+             + self.freq_coefficient * loss_freq
+@@ -735,6 +747,7 @@
+             "loss_l1": loss_choice,
+             "loss_score": loss_score,
+             "loss_kto": loss_kto,
++            **kto_metrics,
+         }
+ 
+     def compute_flow_loss(self, pred, target, action_mask, weight, sample_weight=None, active_mask=None):

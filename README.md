@@ -4,6 +4,8 @@
 
 ## 当前状态（2026-12-03 更新）
 
+- Phase 2.1 `prefix`：113 已完成真实数据导出与两步双卡训练，`last.ckpt` 指向 `epoch0-step2.ckpt`。1,768 个新增训练窗口提供 5,304 个采样锚点。四卡正式训练等待运行日志确认。见 [113 实机交接](handoff/PHASE2_1_PREFIX_20261203.md)。
+
 - Phase 1：训练日志确认 1900/1900 optimizer steps 完成；Phase 2 的成功运行已从 Phase 1 merged checkpoint 路径加载模型。
 - Phase 2：**训练已完成 1000/1000 optimizer steps**，4×RTX 4090，约 1 小时 11 分钟。
 - Phase 2 checkpoint：epoch0-step500.ckpt、epoch0-step1000.ckpt；last.ckpt 指向 step1000；训练目录约 21 GB。
@@ -51,3 +53,9 @@
 ## 边界
 
 仓库不包含模型权重、原始录像/JPG、真实轨迹 JSON、完整训练日志或 venv。需使用实验室现有数据与机器。Phase 2 checkpoint 仍保存在训练服务器，当前 evidence 仅含文件清单，不含权重二进制。服务器实际训练工作区有未提交改动，完整 git diff 尚未归档；在补齐关键文件哈希/diff 前，不能声称仅凭仓库 commit 就能完全复现该次训练。不要将凭证或原始数据提交 GitHub。
+
+
+## Phase 2.1
+
+- [113 实机交接](handoff/PHASE2_1_PREFIX_20261203.md) 与 [实机使用的独立代码包](experiments/phase21-prefix/)。
+- [固定负样本采样方案及运行手册](docs/PHASE2_1_IMPLEMENTATION.md) 与 [失败数据接入设计](docs/PHASE2_1_TELEOP_FAILURE_DATA.md)。该方案的运行记录单独跟踪。

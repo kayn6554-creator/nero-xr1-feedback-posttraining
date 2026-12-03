@@ -1,0 +1,18 @@
+# Extracted lines from the successful Phase 2 log
+
+Command:
+.venv/bin/python -m torch.distributed.run --nnodes=1 --node_rank=0 --nproc_per_node=4 --master_addr=localhost --master_port=29500 tools/train.py data=posttrain_m5_phase2_kto model=posttrain_m5_4090_lora trainer=ddp_4090_bf16 model.params.pretrained=/data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt model.params.model.kto_weight=0.2 model.params.model.kto_beta=2.0 trainer.max_steps=1000 trainer.save_interval=500 trainer.exp_name=m5-posttrain-phase2-kto
+
+[2026-12-01 14:36:01,412] train set has 705 files.
+[2026-12-01 14:36:03,057] Finite epoch train samples: 125783
+[2026-12-01 14:36:06,391] Parameter statistics: total=5526361600, trainable=24182784, vlm_lora=11796480, ae_lora=12386304
+[2026-12-01 14:36:08,885] Training global-step progress: start=0, max=1000, remaining=1000
+
+Final:
+Training: 100%|██████████| 1000/1000 [1:11:04<00:00, 0.23it/s, v_num=2, train/loss=1.320]
+Trainer.fit stopped: max_steps=1000 reached.
+
+Earlier failed launches (from diagnostics):
+2026-12-01 14:24:01 +08 — FileNotFoundError: pretrained checkpoint does not exist: /data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt
+2026-12-01 14:31:16 +08 — same FileNotFoundError
+Each failed launch produced one diagnostic per rank (rank 0–3). The successful run is a later process and reached 1000/1000.

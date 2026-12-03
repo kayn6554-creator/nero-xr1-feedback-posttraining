@@ -25,3 +25,22 @@ repeat=95（正负合算），来源于估计 human*0.5 *0.4 /276。Phase1 653 J
 
 ## Phase 2 实际实现
 参考 VLM 关闭 adapter、no_grad，整批 forward+unpad；参考 DiT 关闭 adapter、no_grad，**整批**使用同一个 prefix/noisy_action/timestep/state_embed/attn_mask；损失只选负样本。负样本 loss = weighted mean sigmoid(-beta*(MSE_policy-MSE_ref))，beta=2，系数0.2；不直接参与正样本四项损失。它是基于 flow-error 的有界偏好 surrogate（项目中称 Flow-KTO），未证明等价于论文标准 KTO 或精确 log probability；共享基础权重不等于零额外显存。需验证 adapter 真正被禁用、基座保持不变、参考输出稳定及 DDP 跨 rank 的实际归一方式。
+
+
+## 2026-12-01 Phase 2 实际训练补充
+
+本节以 2026-12-03 导出的训练证据更新早期静态审查状态。
+
+- 正式运行完成 1000/1000 optimizer steps；4×RTX 4090，BF16 mixed，DDP/NCCL，约 1h11m。
+- 数据日志确认 705 JSON、125,783 finite-epoch anchors。
+- 参数统计：5.526B total、24.183M trainable；VLM LoRA 11.796M、DiT LoRA 12.386M。
+- 保存 step500、step1000 checkpoint；last.ckpt 指向 step1000。
+- KTO 配置为 weight=0.2、beta=2.0。metrics.csv 20 个记录中 3 个非零，但日志没有 sync_dist/global numerator-denominator，因此这些记录不能作为全局 KTO 曲线。
+- 当前算法是 reference-relative Flow error surrogate，不是标准 KTO。负样本使用 action_layout=nero_joint_sb 的 mask，包含 Step Flag index 8。
+- 训练已完成，但没有 holdout、导出部署或真机 A/B 结果。
+
+完整训练分析见 [PHASE2_TRAINING_ANALYSIS.md](PHASE2_TRAINING_ANALYSIS.md)，算法与代码审查见 [PHASE2_ALGORITHM_REVIEW.md](PHASE2_ALGORITHM_REVIEW.md) 和 [PHASE2_IMPLEMENTATION_AUDIT.md](PHASE2_IMPLEMENTATION_AUDIT.md)。
+
+## 本次训练配置与历史状态更正
+
+实际 resolved config 中 data action_layout=nero_joint_sb，model action_layout=nero_joint；freq_excluded_dims 显式设置为空列表，因此当前源码下没有证据表明这个名称差异改变了 KTO mask，但建议统一配置名称。两次因 merged.ckpt 不存在的启动失败是历史尝试；后续运行已成功并达到 1000 steps。

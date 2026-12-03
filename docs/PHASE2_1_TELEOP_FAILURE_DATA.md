@@ -105,6 +105,7 @@ Phase 2.1 使用 GlobalNegativeBatchSampler：
 - training_repeat=4，因此每个 global microbatch 的 KTO denominator 固定为 4。
 
 这会把训练采样中的负样本比例设为 1/16=6.25%，高于旧数据自然占比约 3.93%。这是为降低负样本稀疏导致的空 microbatch 而作出的明确采样设计，不代表真实失败发生率。它必须与 0.05/0.10/0.20 的短程权重试验一起评估。
+当前 sampler 在所有 negative anchors 中均匀抽样，**尚未按 F1/F2/F3/F4 分层均衡**；因此每类实际训练频率取决于转换后的有效 anchor 数量。先通过 manifest 和 validator 观察四类分布，再决定是否需要按 fail_type 做分层采样，避免在真实数量未知时人为改变失败分布。
 
 DDP loss 先 all-reduce 全局 denominator，再将每 rank 的 local numerator 乘 world_size；DDP 平均梯度后，得到全局加权均值的梯度。正向 MSE/Frequency/Choice/Score 也使用同一全局加权归一化工具。测试覆盖 2-rank 梯度与单进程 global batch 的等价性。
 

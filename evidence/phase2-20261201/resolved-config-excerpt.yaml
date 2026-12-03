@@ -1,0 +1,87 @@
+# Extracted from the actual run's resolved config.yaml.
+# This is an excerpt; normalization arrays and the full config are retained in the original audit archive.
+
+data:
+  params:
+    finite_epoch: true
+    max_steps: 1000
+    train_datasets:
+      type: json
+      batch_size: 4
+      action_length: 30
+      action_layout: nero_joint_sb
+      step_prompt: true
+      gripper_absolute: true
+      dwell_keep:
+        "3": 20
+        default: 10
+      dwell_tail: 10
+      dwell_speed_deg: 2.0
+      dwell_gripper_m: 0.001
+      paths:
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_weigh_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_temp_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_wind_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_noise_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_ircup_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_tds_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_ph_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/human/nero_stemp_v1
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/rollout_pos
+        - /data/hep/panhe/datasets/xr1_posttrain_202611/data/rollout_neg
+
+model:
+  params:
+    pretrained: /data/hep/panhe/models/m5-posttrain-phase1/merged.ckpt
+    model:
+      type: xr1
+      stage2: true
+      posttrain_from_full_ckpt: true
+      action_layout: nero_joint
+      freq_excluded_dims: []
+      async_train: true
+      training_repeat: 4
+      model_dtype: bfloat16
+      attn_implementation: sdpa
+      kto_weight: 0.2
+      kto_beta: 2.0
+      reset_action_boundaries: false
+      stage2_full_trainable_modules: []
+      vlm_lora:
+        enabled: true
+        r: 16
+        alpha: 32
+        dropout: 0.05
+        target_modules: [q_proj, k_proj, v_proj, o_proj]
+      ae_lora:
+        enabled: true
+        r: 16
+        alpha: 32
+        dropout: 0.05
+        target_modules: [qkv_proj, o_proj, gate_proj, up_proj, down_proj]
+
+trainer:
+  accelerator: gpu
+  strategy:
+    type: ddp
+    params:
+      find_unused_parameters: false
+  precision: bf16-mixed
+  max_steps: 1000
+  accumulate_grad_batches: 4
+  save_interval: 500
+  optimizer:
+    type: torch.optim.AdamW
+    params:
+      lr: 1.0
+      betas: [0.9, 0.95]
+      eps: 1.0e-8
+      weight_decay: 0.05
+  scheduler:
+    type: mibot.utils.cosine_warmup.get_cosine_schedule_with_warmup
+    params:
+      max_lr: 1.0e-5
+      min_lr: 1.0e-6
+      num_training_steps: 1000
+      num_warmup_steps: 100
+      warmup_lr_start: 1.0e-6

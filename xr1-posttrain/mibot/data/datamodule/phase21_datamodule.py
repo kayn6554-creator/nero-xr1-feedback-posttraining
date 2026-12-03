@@ -186,6 +186,8 @@ class GlobalNegativeBatchSampler(DistributedSampler):
             raise ValueError("local_batch_size must be >=2")
         if not 1 <= self.negatives_per_global_batch < self.global_batch_size:
             raise ValueError("negatives_per_global_batch must be in [1, global_batch_size-1]")
+        if self.negatives_per_global_batch > self.local_batch_size:
+            raise ValueError("negative samples assigned to one rank cannot exceed local_batch_size")
 
         self.positive_indices, self.negative_indices, self.negative_weights = (
             collect_sample_labels(dataset)

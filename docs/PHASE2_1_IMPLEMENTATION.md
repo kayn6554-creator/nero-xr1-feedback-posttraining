@@ -125,7 +125,9 @@ bash scripts/run_phase21_weight_sweep.sh
 
 对照以下指标：
 - train/loss_kto：DDP 全局归一化后的原始负反馈 surrogate；
+- train/loss_kto_weighted：乘以 kto_weight 后实际进入总损失的贡献；
 - train/loss_stepflag：失败样本 Step Flag 的正向 Flow loss；
+- train/loss_stepflag_weighted：乘以 stepflag_weight 后实际进入总损失的贡献；
 - train/loss_mse、train/loss_freq、train/loss_l1、train/loss_score；
 - train/loss：各项加权后的总损失；
 - kto_weight_denominator、stepflag_weight_denominator：全局权重分母。

@@ -9,13 +9,15 @@ PORT_BASE="${PORT_BASE:-29621}"
 
 cd "$XR1_ROOT"
 [[ -x "$PYTHON" ]] || { echo "Missing Python: $PYTHON" >&2; exit 2; }
-CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
+XR1_ROOT="$XR1_ROOT" OUTPUT_ROOT="$OUTPUT_ROOT" CUDA_VISIBLE_DEVICES="$GPU_IDS" bash "$(dirname "$0")/phase21_preflight.sh"
 
 for spec in "0.05:w005" "0.10:w010" "0.20:w020"; do
   weight="${spec%%:*}"
   tag="${spec##*:}"
   port=$((PORT_BASE + 10#${tag#w}))
   exp="m5-phase21-smoke-${tag}"
+  run_dir="$OUTPUT_ROOT/project_xr1-4090-posttrain-phase21-smoke/$exp"
+  [[ ! -e "$run_dir" ]] || { echo "Refusing to reuse existing run directory: $run_dir" >&2; exit 2; }
   echo "===== Phase 2.1 smoke: kto_weight=$weight exp=$exp port=$port ====="
   CUDA_VISIBLE_DEVICES="$GPU_IDS" \
   XR1_DISABLE_CHECKPOINTS=1 \

@@ -822,7 +822,9 @@ class xr1(nn.Module):
             "loss_l1": loss_choice,
             "loss_score": loss_score,
             "loss_stepflag": loss_stepflag,
+            "loss_stepflag_weighted": self.stepflag_weight * loss_stepflag,
             "loss_kto": loss_kto,
+            "loss_kto_weighted": self.kto_weight * loss_kto,
             "stepflag_weight_denominator": stepflag_weight_denominator,
             "kto_weight_denominator": kto_weight_denominator,
         }

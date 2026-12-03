@@ -61,6 +61,13 @@ def main():
     if not target_root.is_dir():
         raise SystemExit(f"target training worktree does not exist: {target_root}")
 
+    manifest_path = target_root / "phase21_overlay_applied.json"
+    if manifest_path.exists():
+        raise SystemExit(
+            f"Phase 2.1 overlay manifest already exists: {manifest_path}; "
+            "inspect the existing installation before retrying"
+        )
+
     mismatches = []
     for relative, expected in MODIFIED.items():
         source = SOURCE_ROOT / relative
@@ -155,12 +162,6 @@ def main():
         "checkpoints_or_datasets_modified": False,
         "training_started": False,
     }
-    manifest_path = target_root / "phase21_overlay_applied.json"
-    if manifest_path.exists():
-        raise SystemExit(
-            f"overlay files were installed but manifest already exists: {manifest_path}; "
-            "inspect manually before continuing"
-        )
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     print("\nOverlay installed and Python syntax compilation passed. No training was started.")

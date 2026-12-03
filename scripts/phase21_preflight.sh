@@ -19,6 +19,9 @@ fail() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ -d "$TELEOP_DATA/data/teleop_fail_negative" ]] || fail "teleop negative directory missing"
 [[ -f "$TELEOP_DATA/manifest_teleop_fail.json" ]] || fail "teleop conversion manifest missing"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 "$SCRIPT_DIR/validate_phase21_teleop_data.py" --root "$TELEOP_DATA"
+
 pos_count=$(find "$BASE_DATA/data/human" "$BASE_DATA/data/rollout_pos" "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)
 neg_count=$(find "$BASE_DATA/data/rollout_neg" "$TELEOP_DATA/data/teleop_fail_negative" -type f -name '*.json' | wc -l)
 teleop_pos_count=$(find "$TELEOP_DATA/data/teleop_fail_positive" -type f -name '*.json' | wc -l)

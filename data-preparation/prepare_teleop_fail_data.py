@@ -29,6 +29,7 @@ DEFAULT_ROOT = Path("/data/panhe/lerobot_data")
 DEFAULT_OUT = Path("/data/panhe/xr1_posttrain_phase21_teleop_fail")
 DEFAULT_TARGET = Path("/data/hep/panhe/datasets/xr1_posttrain_phase21_teleop_fail")
 CAMERAS = ("front", "wrist")
+TASK_KEYS = ("weigh", "temp", "wind", "noise", "soil", "ircup", "irobj", "tds", "ph", "stemp")
 
 
 def read_json(path: Path):
@@ -181,6 +182,8 @@ def convert_dataset(
     safe_prefix_weight: float,
 ):
     dataset_name = dataset_root.name
+    if not any(dataset_name.startswith("nero_" + key) for key in TASK_KEYS):
+        raise ValueError(f"{dataset_name}: no matching NERO step prompt mapping in nero_steps.py")
     info = read_json(dataset_root / "meta" / "info.json")
     fps = float(info.get("fps", 10))
     if abs(fps - 10.0) > 1e-6:

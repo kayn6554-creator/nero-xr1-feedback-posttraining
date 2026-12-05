@@ -1,10 +1,12 @@
 # 新手入门：究竟后训练了什么，怎样复现
 
+**接手最新模型 M5-P21-Prefix 时，先读 [Phase 2.1 模型说明和实机交接](../handoff/PHASE2_1_PREFIX_20261203.md)。** 正式训练已跑完 1,000 步，部署到 6717 的步骤见 [操作手册](OPERATIONS.md#phase-21-prefix-部署到-6717)。本页的资产和命令以 Phase 1 / Phase 2 历史复现为主。
+
 ## 1. 先理解实验，不要先跑训练
 
 原始 XR-1 经过 NERO 适配得到 M5（5.5B，Qwen3-VL + Flow Matching DiT），输入自然语言、前置/腕部 RGB 图像和关节/夹爪状态，输出未来 30 个动作时间点。机器人执行七关节和夹爪共八个物理量；额外的第九维 Step Flag 预测阶段边界，不是控制量。后训练不更换模型结构、任务集合或动作归一化；在 M5 上使用两类 LoRA 改变视觉语言条件与动作生成器。参数统计：VLM 11,796,480，DiT 12,386,304，总计 24,182,784 / 5,526,361,600（约0.44%）。所有非 adapter 参数冻结（以实际配置和训练统计为证）。
 
-Phase 1 是带权重的离线模仿学习，不是用奖励在线强化学习。人类示范保持原有能力，真机成功 rollout 增强已经做对的行为，失败轨迹中的已完成阶段保留可用动作（可能截断或过滤）。Phase 2 拟加入失败阶段的偏好 surrogate：让当前模型相对冻结的 Phase1 参考模型降低对失败动作的拟合程度。它不提供正确纠正动作，也不等价于标准 KTO 概率目标。Phase 1 训练完成，Phase 2 启动失败，真机提升尚未证实。
+Phase 1 是带权重的离线模仿学习，不是用奖励在线强化学习。人类示范保持原有能力，真机成功 rollout 增强已经做对的行为，失败轨迹中的已完成阶段保留可用动作（可能截断或过滤）。Phase 2 拟加入失败阶段的偏好 surrogate：让当前模型相对冻结的 Phase1 参考模型降低对失败动作的拟合程度。它不提供正确纠正动作，也不等价于标准 KTO 概率目标。Phase 1 和 Phase 2 已完成训练。Phase 2 曾在初次启动时找不到 merged checkpoint，后续成功运行了 1,000 步。真机提升尚待对照验证。
 
 |来源|独立单位|权重|阶段|
 |---|---:|---:|---|
@@ -38,7 +40,7 @@ Rollout 每 chunk 只用起始观测作训练锚点，repeat=95 是重复采样�
 
 ## 4. 复现步骤（实验室机器）
 
-1. 在有 Git 权限的电脑 clone 本仓库，执行 `python3 tools/verify_snapshot.py`；成功只证明快照语法和哈希。Windows 可使用 `py -3 tools/verify_snapshot.py`。将代码传到隔离工作区（不要覆盖在线推理目录）。原 `run_phase*.sh` 硬编码历史工作区，若使用新路径，要修改脚本副本的 cd、解释器、GPU、模型/数据路径和输出名。
+1. 在有 Git 权限的电脑 clone 本仓库，执行 `python3 tools/verify_snapshot.py`；该工具检查历史快照清单和当前源码语法。本仓库分支合并后，缺失与哈希差异的具体情况见 [实机交接的一致性审阅](../handoff/PHASE2_1_PREFIX_20261203.md#项目一致性审阅)。Windows 可使用 `py -3 tools/verify_snapshot.py`。将代码传到隔离工作区（不要覆盖在线推理目录）。原 `run_phase*.sh` 硬编码历史工作区，若使用新路径，要修改脚本副本的 cd、解释器、GPU、模型/数据路径和输出名。
 2. 102 只在需要重建时复制 `data-preparation/prepare_posttrain_data.py` 到新位置，阅读脚本的 LEROBOT_ROOT/RUNS_DIR/EVAL_DIR/OUT_DIR/TARGET_ON_113。使用 numpy/pyarrow 可用的解释器；选择新输出目录避免现有目录 skip 和误删除。执行脚本并检查每个任务的统计，rsync --dry-run 核对 data 和 media 后再传输。脚本写入的是 113 绝对路径；如果换机需同步改目标根和 YAML 数据 paths。详细命令见 OPERATIONS.md。
 3. 113 检查 `.venv/bin/python -V`、`nvidia-smi`、`df -h`、`free -h`，在隔离目录设置 `PYTHONPATH=$PWD`、`XR1_BASE_VLM` 为本地 processor 路径，验证 torch CUDA、peft、transformers、lightning、mmengine、imageio/cv2、liger_kernel。若无 venv，需基于实际 CUDA/驱动选择匹配的 torch/torchvision 并按环境清单重建独立环境；冷启动安装尚未实测，不要保证所有机器一键安装成功。
 4. 执行新增只读 `tools/preflight.py`（见下一节）；再在独立训练工作区使用训练解释器实际构造 JsonDataset，检查样本的 images/messages、action/action_mask `(30,60)`、state `(1,60)`、slot 8 flag、sample_weight、is_negative、effective_steps，检查 collate 的 action token 计数。使用真实可信数据，不把示例当成训练数据。
@@ -46,7 +48,7 @@ Rollout 每 chunk 只用起始观测作训练锚点，repeat=95 是重复采样�
 6. Phase1 1900 步，DDP AdamW，batch=4/卡、4卡、累积4（名义64），training_repeat=4，bf16，warmup100，max_lr=1e-5，every500 steps。完整训练命令在 run_phase1.sh。复现必须用新 exp_name；已有实验不要重跑。checkpoint 需要核实实际 global_step，完成1900不保证保存1900。
 7. 导出使用 `scripts/export_merged_ckpt.py`，依赖训练输出 config.py、原 M5 config.py/config.yaml 和权重。确认目标目录不存在、CPU RAM/磁盘足够，先读取真实 checkpoint，再合并 VLM/DiT、严格检查键、shape、dtype、finite，并用固定输入比较合并前后输出。参见 OPERATIONS.md 的真实路径和命令。仅键一致不是数值一致。Phase2 需要这个 merged.ckpt。
 8. 独立推理端口 6714，对照原 M5 6713；GPU 和端口先检查，先 dry 后 live，用户操作机械臂且持急停。记录 task、场景、模型、run id、阶段成败、fail_kind、干预、耗时；相同评估协议，新场景/新 run 不泄漏训练数据。先看 weigh/ph/ircup，再检查其他任务是否遗忘。
-9. Phase2 不是自动接着跑：Phase1 merged checkpoint 有效、参考冻结和负样本 loss 审计通过，再执行包含正负样本的 smoke；真实 `run_phase2_kto.sh` 默认1000步、kto_weight=0.2、beta=2。归档仅记录其因缺 checkpoint 的失败启动。
+9. Phase2 不是自动接着跑：Phase1 merged checkpoint 有效、参考冻结和负样本 loss 审计通过，再执行包含正负样本的 smoke；真实 `run_phase2_kto.sh` 默认1000步、kto_weight=0.2、beta=2。早期缺 checkpoint 的启动失败和后续 1,000 步完成记录见 [Phase 2 训练分析](PHASE2_TRAINING_ANALYSIS.md)。
 
 ## 5. 只读 preflight（新增辅助工具，不是历史训练代码）
 

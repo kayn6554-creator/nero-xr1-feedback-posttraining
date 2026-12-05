@@ -2,9 +2,9 @@
 
 从 M5 Step Flag 全参 checkpoint 出发，用人类示范锚点与真机 rollout 反馈开展两阶段 VLA 后训练；部署对象始终是 NERO 单臂。本工程是训练代码、数据准备逻辑和实验记录的可追溯交接项目。
 
-## 当前状态（2026-12-03 更新）
+## 当前状态（2026-12-05 更新）
 
-- Phase 2.1 `prefix`：113 已完成真实数据导出与两步双卡训练，`last.ckpt` 指向 `epoch0-step2.ckpt`。1,768 个新增训练窗口提供 5,304 个采样锚点。四卡正式训练等待运行日志确认。见 [113 实机交接](handoff/PHASE2_1_PREFIX_20261203.md)。
+- **Phase 2.1 `prefix`（M5-P21-Prefix）：四卡正式训练已完成 1,000 步，用时 1 小时 14 分 57 秒。** 新增 1,768 个遥操作成功前缀窗口。部署目标 6717，合并权重、握手和空跑等待实机证据。见 [模型说明与实机交接](handoff/PHASE2_1_PREFIX_20261203.md) 和 [部署操作手册](docs/OPERATIONS.md#phase-21-prefix-部署到-6717)。
 
 - Phase 1：训练日志确认 1900/1900 optimizer steps 完成；Phase 2 的成功运行已从 Phase 1 merged checkpoint 路径加载模型。
 - Phase 2：**训练已完成 1000/1000 optimizer steps**，4×RTX 4090，约 1 小时 11 分钟。

@@ -77,3 +77,72 @@ Phase2 在 Phase1 合并权重已验证、真机评估后才考虑执行 `bash r
 - Phase1 checkpoint 真实列表、global_step、合并成功日志、导出后目录：`find "$OUT" -maxdepth 3 -type f -printf '%p | %s bytes\n'`。
 - 113 当前两个 config.py（原 M5 与 Phase1），仅在无敏感信息时归档，不上传权重。
 - 102 实际客户端、nero_steps.py、任务预设和网页调用配置（只收集脚本、去除凭证）；用于准确复现 dry/live。原始评测和轨迹留私有审查。
+
+## Phase 2.1 prefix 部署到 6717
+
+正式训练已在 113 跑完。下面使用正式工作区的 step1000、现有训练环境的 exporter 和原 M5 的推理配置。当前线上状态从 113 的监听进程和 102 握手确认。
+
+### 113 核对并合并
+
+```bash
+(
+  set -euo pipefail
+  WORK=/data/hep/panhe/phase21/prefix
+  TRAIN="$WORK/out/project_xr1-4090-posttrain/phase21"
+  PY=/data/hep/panhe/xr1_posttrain/.venv/bin/python
+  BASE=/data/hep/panhe/models/m5-stepflag
+  OUT=/data/hep/panhe/models/m5-phase21-prefix-step1000
+
+  CKPT=$(readlink -e "$TRAIN/last.ckpt")
+  case "$CKPT" in
+    "$TRAIN"/epoch*-step1000.ckpt) ;;
+    *) printf '核对正式 checkpoint：%s\n' "$CKPT"; exit 1 ;;
+  esac
+  ls -lh "$CKPT" "$TRAIN/config.py" "$BASE/config.py" "$BASE/config.yaml" \
+    "$BASE/epoch3-step4026.ckpt/checkpoint/mp_rank_00_model_states.pt"
+  df -h /data/hep/panhe
+  free -h
+  [[ ! -e "$OUT" && ! -L "$OUT" ]] || {
+    printf '导出目录已存在。请核对其中 merged 权重与配置：%s\n' "$OUT"
+    exit 1
+  }
+
+  cd "$WORK"
+  CUDA_VISIBLE_DEVICES="" PYTHONPATH="$WORK" "$PY" -u scripts/export_merged_ckpt.py \
+    --train-dir "$TRAIN" --ckpt "$(basename "$CKPT")" \
+    --out-dir "$OUT" --base-model-dir "$BASE"
+  ls -lh "$OUT/merged.ckpt/checkpoint/mp_rank_00_model_states.pt"
+)
+```
+
+已有可信导出时检查 `config.py`、`config.yaml`、`merged.ckpt/checkpoint/mp_rank_00_model_states.pt` 与合并日志。训练用 Lightning checkpoint 通过 exporter 将 VLM/DiT 的 LoRA 合入权重，推理按 M5 配置严格加载。
+
+### 113 启动独立服务
+
+开 `tmux new-session -As nero-phase21-6717`。确认分配的卡并填入 113 在采集网段的 IP 后，执行：
+
+```bash
+(
+  set -euo pipefail
+  read -r -p '113 服务绑定的内网 IP: ' BIND
+  read -r -p '本次已分配的 GPU 编号: ' GPU
+  PORT=6717
+  MODEL=/data/hep/panhe/models/m5-phase21-prefix-step1000
+  LOG=/data/hep/panhe/output/logs/serve_m5_phase21_6717.log
+  test -s "$MODEL/merged.ckpt/checkpoint/mp_rank_00_model_states.pt"
+  [[ -z "$(ss -H -ltn "sport = :$PORT")" ]] || { echo '6717 已监听，先核对现有服务'; exit 1; }
+  BUSY=$(nvidia-smi -i "$GPU" --query-compute-apps=pid --format=csv,noheader)
+  [[ -z "$BUSY" ]] || { echo '该 GPU 已有计算进程'; exit 1; }
+  GPU_UUID=$(nvidia-smi -i "$GPU" --query-gpu=uuid --format=csv,noheader)
+
+  mkdir -p "$(dirname "$LOG")"
+  cd /data/hep/panhe/xr1
+  CUDA_VISIBLE_DEVICES="$GPU_UUID" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+    .venv/bin/python -u scripts/panhe/serve_fast.py \
+      --model-dir "$MODEL" --checkpoint merged.ckpt --device cuda:0 \
+      --host "$BIND" --port "$PORT" --processor /data/hep/panhe/Qwen3-VL-4B-Instruct \
+    2>&1 | tee -a "$LOG"
+)
+```
+
+返回 102，在网页选择 `M5-P21-Prefix` 并检查连接，再选水温测量空跑 3 块。预期 `nero_joint_sb`、horizon 30、8 维绝对关节/夹爪动作、Step Flag 已启用并保留人工步骤确认。核对网页和实际端口见 [102 采集台交接](https://github.com/kayn6554-creator/nero-xr1-experiments/blob/main/docs/AI-HANDOFF-2026-12-05-M5-P21-PREFIX.md)。
